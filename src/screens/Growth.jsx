@@ -11,6 +11,7 @@ import { IncentivesBody, LicensingBody, MyProgressCard, TierLadder } from './Mil
 import { BusinessPlanBody } from './BusinessPlan.jsx';
 import { CommissionsBody } from './Commissions.jsx';
 import { hierarchyTierLabel, HIERARCHY_TIERS } from '../hierarchy.js';
+import { BadgeShelf } from '../components/badges.jsx';
 
 export const GROWTH_VIEWS = [
   { key: 'path', label: 'My path' },
@@ -58,6 +59,7 @@ export function GrowthBody({ user, view, onView }) {
             {current === 'path' && (
               <>
                 <MyProgressCard user={user} />
+                <BadgeShelf user={user} />
                 <Paycheck user={user} onPlan={() => onView('plan')} />
               </>
             )}
