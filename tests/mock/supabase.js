@@ -35,6 +35,9 @@ function session() {
   return { access_token: token(), refresh_token: 'r', expires_in: 3600, token_type: 'bearer', user: { id: PL.user.id, email: PL.user.email, created_at: PL.user.created_at || '2026-01-05T12:00:00Z' } };
 }
 PL.session = session;
+PL.realtime = (table, eventType, row) => (PL.channels || []).forEach(ch => ch.handlers.forEach(h => {
+  if ((!h.filter.table || h.filter.table === table) && (!h.filter.event || h.filter.event === '*' || h.filter.event === eventType)) h.cb({ eventType, new: eventType === 'DELETE' ? {} : row, old: eventType === 'DELETE' ? row : {} });
+}));
 PL.emit = ev => { const s = session(); PL.listeners.forEach(cb => { try { cb(ev, s); } catch (e) { console.error(e); } }); };
 const wait = () => new Promise(r => setTimeout(r, PL.delay));
 
@@ -140,8 +143,13 @@ function makeClient() {
       },
     },
     storage: { from: storageApi },
-    channel() { const ch = { on() { return ch; }, subscribe(cb) { if (cb) setTimeout(() => cb('SUBSCRIBED')); return ch; }, unsubscribe() {} }; return ch; },
-    removeChannel() {},
+    // Live updates: tests send them with PL.realtime(table, 'INSERT' | 'UPDATE' | 'DELETE', row).
+    channel() {
+      const ch = { handlers: [], on(type, filter, cb) { ch.handlers.push({ filter: filter || {}, cb }); return ch; }, subscribe(cb) { if (cb) setTimeout(() => cb('SUBSCRIBED')); return ch; }, unsubscribe() {} };
+      (PL.channels = PL.channels || []).push(ch);
+      return ch;
+    },
+    removeChannel(ch) { PL.channels = (PL.channels || []).filter(c => c !== ch); },
     auth: {
       async getSession() { return { data: { session: session() }, error: null }; },
       async getUser() { return { data: { user: PL.user ? session().user : null }, error: null }; },
