@@ -7,6 +7,7 @@ import { ADMIN_TEAM_TABS, LIMITED_ADMIN_TABS, LIMITED_TABS, MY_WORK_TABS, SUPER_
 import { isAdmin, isGalaxyAdmin } from '../lib/roles.js';
 import { GlobalSearch, useNewMenu } from '../components/quickActions.jsx';
 import { useAppointmentReminders } from '../components/reminders.jsx';
+import { usePush } from '../components/notifications.jsx';
 import { ChatButton, useChatUnread } from '../components/chatButton.jsx';
 import { AnnouncementGate } from '../components/announcements.jsx';
 import { AppointmentPanel } from '../components/appointmentPanel.jsx';
@@ -229,6 +230,7 @@ const MY_WORK_SET = new Set([...MY_WORK_TABS.map(t => t.id), 'chat']);
 
 export function AdvisorView({ user }) {
   useAppointmentReminders(user);
+  usePush(user);
   const nav = useViewNav(t => MY_WORK_SET.has(t));
   const { tab, setTab, go } = nav;
   useAndroidBackButton(tab, () => setTab('overview'));
@@ -255,6 +257,7 @@ export function AdvisorView({ user }) {
 
 export function ManagerView({ user }) {
   useAppointmentReminders(user);
+  usePush(user);
   const nav = useViewNav(t => MY_WORK_SET.has(t) || TEAM_TABS.some(x => x.id === t));
   const { group, tab, setTab, go, selectGroup } = nav;
   useAndroidBackButton(group === 'mine' ? tab : `team:${tab}`, () => selectGroup('mine'));
@@ -284,6 +287,7 @@ export function ManagerView({ user }) {
 
 export function AdminView({ user }) {
   useAppointmentReminders(user);
+  usePush(user);
   const nav = useViewNav(t => MY_WORK_SET.has(t) || (isGalaxyAdmin(user) ? ADMIN_TEAM_TABS : SUPER_MANAGER_TEAM_TABS).some(x => x.id === t));
   const { group, tab, setTab, go, selectGroup } = nav;
   useAndroidBackButton(group === 'mine' ? tab : `team:${tab}`, () => selectGroup('mine'));
@@ -320,6 +324,7 @@ export function AdminView({ user }) {
 export function LimitedView({ user }) {
   const tabs = isAdmin(user) ? LIMITED_ADMIN_TABS : LIMITED_TABS;
   const ids = new Set(tabs.map(t => t.id));
+  usePush(user);
   const nav = useViewNav(t => ids.has(t) || t === 'chat', 'contracting');
   const { tab, go } = nav;
   useAndroidBackButton(tab, () => go('contracting'));

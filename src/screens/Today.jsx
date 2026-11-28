@@ -18,6 +18,7 @@ import { fetchHierarchyPeopleShared, fetchMyLicensing, seesTeam } from '../data/
 import { fetchGoogleConnectionStatus } from '../data/integrations.js';
 import { SkelBlock } from '../components/ui.jsx';
 import { RemindersPrompt } from '../components/reminders.jsx';
+import { PushPrompt } from '../components/notifications.jsx';
 import { FollowUpModal } from '../components/followUpModal.jsx';
 import { LogAllSheet } from '../components/logAll.jsx';
 import { appointmentTexts, CallButton, prospectTexts, TextButton } from '../components/contact.jsx';
@@ -740,6 +741,7 @@ export function TodayBody({ user, onNavigate, initialIntent = null, onIntentCons
 
       {flash && <div className="tr-flash" role="status">{flash}</div>}
       <RemindersPrompt />
+      <PushPrompt user={user} />
       {showOnboarding && <FirstThirtyDays result={onboarding} day={day} onGo={goStep} onHide={hideOnboarding} />}
 
       <div className="tr-tiles" role="group" aria-label="Your numbers">

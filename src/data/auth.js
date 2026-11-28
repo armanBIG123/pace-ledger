@@ -1,10 +1,12 @@
 // Signing out, deleting your own account, and reading a sign-up link's token.
 import { supabase } from '../supabaseClient.js';
 import { clearAppointmentReminders } from '../native.js';
+import { forgetThisDevice } from '../push.js';
 
-// Signs out, first clearing this person's appointment reminders from the phone.
+// Signs out, first clearing this person's appointment reminders from the
+// phone, and stopping their notifications on this device.
 export async function signOut() {
-  await clearAppointmentReminders();
+  await Promise.all([clearAppointmentReminders(), forgetThisDevice()]);
   await supabase.auth.signOut();
 }
 

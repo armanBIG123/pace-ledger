@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient.js';
 import { exactReminderStatus, isNativeApp, onAppResume, onReminderTapped, REMINDER_MINUTES, reminderPermission, requestExactReminders, requestReminderPermission, syncAppointmentReminders } from '../native.js';
 import { rowToRecord } from '../data/appointments.js';
 import { onChanged } from '../data/live.js';
+import { nativePushReady } from '../push.js';
 
 // Phone app only: keeps a reminder 30 minutes before each upcoming
 // appointment, a "How did it go?" nudge about an hour after each of yours
@@ -96,7 +97,9 @@ export function RemindersPrompt() {
   return (
     <div className="tr-connect-slim tr-connect-slim-on">
       <span className="tr-connect-dot" />
-      <span className="tr-connect-text"><strong>Appointment reminders.</strong> Get a notification {REMINDER_MINUTES} minutes before each appointment, with its Zoom link, and a nudge afterward to log how it went.</span>
+      {nativePushReady()
+        ? <span className="tr-connect-text"><strong>Turn on notifications.</strong> A reminder {REMINDER_MINUTES} minutes before each appointment, with its Zoom link, a nudge afterward to log how it went, and your team&rsquo;s wins, high-fives and challenge moves.</span>
+        : <span className="tr-connect-text"><strong>Appointment reminders.</strong> Get a notification {REMINDER_MINUTES} minutes before each appointment, with its Zoom link, and a nudge afterward to log how it went.</span>}
       <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" onClick={enable}>Turn on</button>
     </div>
   );

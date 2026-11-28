@@ -173,6 +173,21 @@
   .tr-conn-row { grid-template-columns: auto minmax(0, 1fr); }
   .tr-conn-act { grid-column: 2; }
 }
+/* Notifications (components/notifications.jsx) */
+.tr-notif .tr-conn-act { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-notif-msg { margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-sm); font-size: var(--text-sm); line-height: 1.45; background: var(--paper-dim); color: var(--slate); }
+.tr-notif-msg-ok { background: var(--green-tint); color: var(--green-dark); }
+.tr-notif-msg-warn { background: var(--brass-tint); color: var(--ink); }
+.tr-notif-msg-err { background: var(--rust-tint); color: var(--rust-dark); }
+.tr-push-err { color: var(--rust-dark); font-weight: 600; }
+.tr-notif-h { margin: 14px 0 2px; font-size: var(--text-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--slate-light); }
+.tr-notif-kind { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.tr-notif-kind:first-child { border-top: 0; }
+.tr-notif-kind-title { font-weight: 600; color: var(--ink); font-size: var(--text-md); }
+.tr-notif-devices { list-style: none; margin: 4px 0 0; padding: 0; }
+.tr-notif-devices li { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: var(--text-sm); color: var(--slate); }
+.tr-notif-devices li span { flex: 1; min-width: 0; }
+.tr-notif-devices em { font-style: normal; color: var(--green-dark); font-weight: 600; }
 /* Calendar: the settings button and the one-line hint */
 .tr-cal-settings { position: relative; }
 .tr-cal-settings-short { display: none; }

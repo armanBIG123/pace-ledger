@@ -15,6 +15,11 @@
 # added in Codemagic's "Code signing identities" -> Android keystores with
 # the reference name:  paceledger_upload
 #
+# Push notifications (PUSH-NOTIFICATIONS-GUIDE.md): the iPhone app gets push
+# once its provisioning profile includes Push Notifications; the Android app
+# once android-extras/google-services.json (from Firebase) is in the repo.
+# Until then each builds as before, without push.
+#
 # The app loads big-pace-ledger.com, so ordinary website updates reach the
 # app without a new build. Rebuild only for app-level changes (icon,
 # name, plugins, version).
@@ -111,6 +116,55 @@ workflows:
       - name: Code signing
         script: xcode-project use-profiles
 
+      - name: Push notifications
+        script: |
+          # Hand the phone's push address to the app (Capacitor's
+          # PushNotifications plugin listens for these two).
+          ruby -e '
+            path = "ios/App/App/AppDelegate.swift"
+            s = File.read(path)
+            unless s.include?("didRegisterForRemoteNotificationsWithDeviceToken")
+              add = <<~SWIFT
+
+                  func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+                      NotificationCenter.default.post(name: .capacitorDidRegisterForRemoteNotifications, object: deviceToken)
+                  }
+
+                  func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+                      NotificationCenter.default.post(name: .capacitorDidFailToRegisterForRemoteNotifications, object: error)
+                  }
+              SWIFT
+              i = s.rindex("}")
+              abort("No closing brace in AppDelegate.swift") unless i
+              s = s[0...i] + add + s[i..]
+              File.write(path, s)
+            end
+          '
+          # Apple only lets the app receive push once its provisioning profile
+          # includes Push Notifications (PUSH-NOTIFICATIONS-GUIDE.md, step 1).
+          # Until then the app builds exactly as before, without push.
+          HAS_PUSH=""
+          for f in "$HOME/Library/MobileDevice/Provisioning Profiles/"*.mobileprovision "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobileprovision; do
+            [ -f "$f" ] || continue
+            P=$(security cms -D -i "$f" 2>/dev/null || true)
+            if echo "$P" | grep -q "$BUNDLE_ID" && echo "$P" | grep -q "aps-environment"; then HAS_PUSH=1; fi
+          done
+          if [ -z "$HAS_PUSH" ]; then
+            echo "The provisioning profile doesn't include Push Notifications yet: building without push."
+            exit 0
+          fi
+          cp ios-extras/App.entitlements ios/App/App/App.entitlements
+          ruby -e '
+            require "xcodeproj"
+            project = Xcodeproj::Project.open("ios/App/App.xcodeproj")
+            target = project.targets.find { |t| t.name == "App" }
+            group = project.main_group["App"]
+            group.new_file("App.entitlements") unless group.files.any? { |f| f.path == "App.entitlements" }
+            target.build_configurations.each { |c| c.build_settings["CODE_SIGN_ENTITLEMENTS"] = "App/App.entitlements" }
+            project.save
+          '
+          echo "Push notifications: on."
+
       - name: Build the app (.ipa)
         script: |
           xcode-project build-ipa \
@@ -153,6 +207,12 @@ workflows:
               }
             }
             delete p.dependencies["@capacitor/status-bar"]; // iPhone only; SystemBars covers Android
+            // Push needs Firebase's google-services.json (PUSH-NOTIFICATIONS-GUIDE.md).
+            // Without it the push plugin would close the app, so leave it out.
+            if (!fs.existsSync("android-extras/google-services.json")) {
+              delete p.dependencies["@capacitor/push-notifications"];
+              console.log("No android-extras/google-services.json: building without push.");
+            }
             delete p.devDependencies["@capacitor/ios"];
             fs.writeFileSync("package.json", JSON.stringify(p, null, 2));
           '
@@ -237,6 +297,24 @@ workflows:
                   sys.exit("Could not find AppTheme.NoActionBarLaunch in styles.xml")
               open(styles, "w").write(st)
           print("versionName", version, "versionCode", code)
+          PY
+
+      - name: Push notifications (Firebase)
+        script: |
+          if [ ! -f android-extras/google-services.json ]; then echo "Building without push."; exit 0; fi
+          cp android-extras/google-services.json android/app/google-services.json
+          python3 - <<'PY'
+          # The PaceLedger icon, brass tint and "Team updates" channel for push
+          # that arrives while the app is closed.
+          path = "android/app/src/main/AndroidManifest.xml"
+          m = open(path).read()
+          if "default_notification_icon" not in m:
+              meta = ('        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_paceledger" />\n'
+                      '        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/pl_brass" />\n'
+                      '        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="team" />\n')
+              m = m.replace("</application>", meta + "    </application>", 1)
+              open(path, "w").write(m)
+          print("Push notifications: on.")
           PY
 
       - name: Copy everything into the Android project
