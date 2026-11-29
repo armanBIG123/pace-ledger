@@ -675,3 +675,17 @@ export function applyFollowUpToList(prev, id, data, followUpTimezone, newAppt) {
 export function upsertAppointment(list, record) {
   return list.some(a => a.id === record.id) ? list.map(a => (a.id === record.id ? { ...a, ...record } : a)) : [...list, record];
 }
+
+// The office TV (screens/Tv.jsx): appointments booked since a moment (not
+// follow-ups), oldest first, and how many since the start of the day.
+// Whoever opened the TV sees only what they can see anyway.
+export async function fetchAppointmentsBookedSince(sinceIso) {
+  const { data, error } = await supabase.from('appointments').select('id, user_id, created_at')
+    .eq('is_follow_up', false).gte('created_at', sinceIso).order('created_at', { ascending: true }).limit(100);
+  return error ? null : data || [];
+}
+export async function countAppointmentsBookedSince(sinceIso) {
+  const { count, error } = await supabase.from('appointments').select('id', { count: 'exact', head: true })
+    .eq('is_follow_up', false).gte('created_at', sinceIso);
+  return error ? null : count || 0;
+}

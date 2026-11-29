@@ -1,6 +1,6 @@
 // The top bar and the Your account sheet.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bell, CalendarClock, CalendarDays, ChevronDown, LifeBuoy, LogOut, Plus, ShieldCheck, UserPlus, UserRound, X } from 'lucide-react';
+import { Bell, CalendarClock, CalendarDays, ChevronDown, LifeBuoy, LogOut, Plus, ShieldCheck, Tv, UserPlus, UserRound, X } from 'lucide-react';
 import { createInvite } from '../invites.js';
 import { fetchMyOnboarding, onboardingDay, setOnboardingVisibility, shouldShowOnboarding } from '../onboarding.js';
 import { isNativeApp, PUBLIC_SITE_URL } from '../native.js';
@@ -98,8 +98,8 @@ export function Header({ user, nav, search, onNew, chat }) {
 const initialsOf = name => String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
 
 // Your name in the top bar opens this menu: your profile, Notifications,
-// Calendar & Zoom, presenting hours, help, and Sign out (which used to be an icon right next
-// to Chat, one slip away).
+// Calendar & Zoom, presenting hours, the office TV board, help, and Sign out
+// (which used to be an icon right next to Chat, one slip away).
 function AccountMenu({ user, onProfile, onConnections, onNotifications }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
@@ -154,6 +154,7 @@ function AccountMenu({ user, onProfile, onConnections, onNotifications }) {
           {item('Notifications', Bell, onNotifications)}
           {hasActivityTools(user) ? item('Calendar & Zoom', CalendarDays, onConnections) : null}
           {hasActivityTools(user) && presentsForTeam(user) ? item('Schedule availability', CalendarClock, () => window.dispatchEvent(new Event('paceledger:edit-presenting-hours'))) : null}
+          {hasActivityTools(user) && !isNativeApp() ? item('Office TV', Tv, () => window.location.assign('/tv')) : null}
           <a role="menuitem" className="tr-acct-item" ref={el => items.current.push(el)} href={`${PUBLIC_SITE_URL}/support.html`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             <LifeBuoy size={16} aria-hidden="true" /><span>Help &amp; support</span>
           </a>

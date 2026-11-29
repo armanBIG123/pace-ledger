@@ -18,6 +18,8 @@ import { forgetAll } from './data/live.js';
 // The client intake form (opened from a link sent to a client) loads only
 // for that link.
 const ClientIntakePublicForm = lazyScreen(() => import('./ClientIntake.jsx'), 'ClientIntakePublicForm');
+// The office TV board (/tv) loads only there.
+const TvScreen = lazyScreen(() => import('./screens/Tv.jsx'), 'TvScreen');
 
 // ---------------------------------------------------------------------
 // root — handles the Supabase session/profile lifecycle
@@ -214,6 +216,14 @@ function AccountApp() {
     // Activity tools on or off (Manage Team); off: Contracting, Resources and Chat.
     activityTools: activityToolsOn(profile, home),
   };
+  // The office TV: the live board, full screen, without the app around it.
+  if (window.location.pathname.replace(/\/+$/, '') === '/tv' && user.activityTools) {
+    return (
+      <ScreenBoundary wrap={Shell}>
+        <Suspense fallback={<Shell><Spinner label="Loading the board…" /></Shell>}><TvScreen user={user} /></Suspense>
+      </ScreenBoundary>
+    );
+  }
   return (
     <>
       <ConnectionBanner banner={connectionBanner} onDismiss={() => setConnectionBanner(null)} />
