@@ -5,7 +5,7 @@
 // appointment, and how many were booked today. It keeps the screen awake
 // while it's open. Shows what the person who opened it can see.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Award, BadgeCheck, CalendarPlus, DollarSign, GraduationCap, Maximize2, Minimize2, ShieldCheck, Sparkles, Star, Target, Trophy, UserPlus } from 'lucide-react';
+import { ArrowLeft, Award, BadgeCheck, CalendarPlus, DollarSign, GraduationCap, Maximize2, Medal, Minimize2, ShieldCheck, Sparkles, Star, Target, Trophy, UserPlus } from 'lucide-react';
 import bigMark from '../assets/big-logo-mark.png';
 import { fetchWeeklyTop3, fetchWins, postDueWins, subscribeWins } from '../data/wins.js';
 import { fetchChallengeBoard, fetchChallenges } from '../data/challenges.js';
@@ -17,8 +17,8 @@ import { personInitials } from '../lib/format.js';
 import { Avatar, useAvatars } from '../components/avatar.jsx';
 import { winText } from '../components/wins.jsx';
 
-const KIND_ICON = { sale: DollarSign, first_sale: Star, recruit: UserPlus, joined: Sparkles, licensed: GraduationCap, promotion: Award, pace: Target, issued: ShieldCheck, exam: BadgeCheck, winners: Trophy };
-const KIND_HEAD = { sale: 'Sale!', first_sale: 'First sale!', recruit: 'New recruit!', joined: 'Welcome!', licensed: 'Licensed!', promotion: 'Promotion!', pace: '33 this week!', issued: 'Policy issued!', exam: 'Exam passed!' };
+const KIND_ICON = { sale: DollarSign, first_sale: Star, recruit: UserPlus, joined: Sparkles, licensed: GraduationCap, promotion: Award, pace: Target, issued: ShieldCheck, exam: BadgeCheck, winners: Trophy, badge: Medal };
+const KIND_HEAD = { sale: 'Sale!', first_sale: 'First sale!', recruit: 'New recruit!', joined: 'Welcome!', licensed: 'Licensed!', promotion: 'Promotion!', pace: '33 this week!', issued: 'Policy issued!', exam: 'Exam passed!', badge: 'New badge!' };
 const TOP3 = [['pace', 'Appointments set', CalendarPlus], ['sales', 'Sales', DollarSign], ['recruits', 'Recruits', UserPlus]];
 const CELEBRATE_MS = 9000;
 const BOOKED_MS = 6000; // each "just booked an appointment" note

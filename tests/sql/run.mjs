@@ -18,6 +18,15 @@ const SUITES = {
   // The Elite Financial Services migration runs twice: it must be safe to run again.
   efs: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), M('supabase/migrations/20261124170000_elite_financial_services.sql')], test: S('efs.sql') },
+  // The push notifications migration runs twice: it must be safe to run again.
+  push: { setup: [S('stubs/base.sql'), S('stubs/challenges-extra.sql'), M('migration-manage-team-edits.sql'),
+    M('supabase/migrations/20261118200000_activity_tools.sql'), M('supabase/migrations/20261119160000_challenges.sql'), S('stubs/push-extra.sql'),
+    M('supabase/migrations/20261128200000_push_notifications.sql'), M('supabase/migrations/20261128200000_push_notifications.sql')], test: S('push.sql') },
+  // The badges migration runs twice: it must be safe to run again.
+  badges: { setup: [S('stubs/base.sql'), S('stubs/challenges-extra.sql'), M('migration-manage-team-edits.sql'),
+    M('supabase/migrations/20261118200000_activity_tools.sql'), M('supabase/migrations/20261119160000_challenges.sql'), S('stubs/push-extra.sql'),
+    M('supabase/migrations/20261128200000_push_notifications.sql'), S('stubs/badges-extra.sql'),
+    M('supabase/migrations/20261129150000_badges.sql'), M('supabase/migrations/20261129150000_badges.sql')], test: S('badges.sql') },
   // The challenges migration runs twice: it must be safe to run again.
   challenges: { setup: [S('stubs/base.sql'), S('stubs/challenges-extra.sql'),
     M('supabase/migrations/20261119160000_challenges.sql'), M('supabase/migrations/20261119160000_challenges.sql')], test: S('challenges.sql') },

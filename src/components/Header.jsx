@@ -1,6 +1,6 @@
 // The top bar and the Your account sheet.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CalendarClock, CalendarDays, ChevronDown, LifeBuoy, LogOut, Plus, ShieldCheck, Tv, UserPlus, UserRound, X } from 'lucide-react';
+import { Bell, CalendarClock, CalendarDays, ChevronDown, LifeBuoy, LogOut, Plus, ShieldCheck, Tv, UserPlus, UserRound, X } from 'lucide-react';
 import { createInvite } from '../invites.js';
 import { fetchMyOnboarding, onboardingDay, setOnboardingVisibility, shouldShowOnboarding } from '../onboarding.js';
 import { isNativeApp, PUBLIC_SITE_URL } from '../native.js';
@@ -15,6 +15,7 @@ import { ProfilePhoto } from './profilePhoto.jsx';
 import { hasActivityTools, isGalaxyAdmin, roleLabel } from '../lib/roles.js';
 import { askConfirm } from './confirm.jsx';
 import { ConnectionsSheet, presentsForTeam } from './connections.jsx';
+import { NotificationsSheet } from './notifications.jsx';
 
 // True when the top bar's row is wider than the screen (only with very
 // large phone text): then the PaceLedger wordmark steps aside (the shield
@@ -51,6 +52,7 @@ function useHeaderFits(ref) {
 export function Header({ user, nav, search, onNew, chat }) {
   const [accountOpen, setAccountOpen] = useState(false);
   const [connOpen, setConnOpen] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
   const [focusName, setFocusName] = useState(false); // false, or 'name' / 'phone'
   const rowRef = useRef(null);
   const tight = useHeaderFits(rowRef);
@@ -59,9 +61,14 @@ export function Header({ user, nav, search, onNew, chat }) {
   useEffect(() => {
     const open = e => { setFocusName((e.detail && e.detail.focus) || false); setAccountOpen(true); };
     const conn = () => setConnOpen(true);
+    const notif = () => setNotifOpen(true);
     window.addEventListener('paceledger:open-account', open);
     window.addEventListener('paceledger:open-connections', conn);
-    return () => { window.removeEventListener('paceledger:open-account', open); window.removeEventListener('paceledger:open-connections', conn); };
+    window.addEventListener('paceledger:open-notifications', notif);
+    return () => {
+      window.removeEventListener('paceledger:open-account', open); window.removeEventListener('paceledger:open-connections', conn);
+      window.removeEventListener('paceledger:open-notifications', notif);
+    };
   }, []);
   return (
     <>
@@ -74,13 +81,15 @@ export function Header({ user, nav, search, onNew, chat }) {
           {onNew ? <button type="button" className="tr-btn tr-btn-brass tr-btn-sm tr-header-new" onClick={onNew} aria-haspopup="menu"><Plus size={15} /> New</button> : null}
           <AccountMenu user={user}
             onProfile={() => { setFocusName(false); setAccountOpen(true); }}
-            onConnections={() => setConnOpen(true)} />
+            onConnections={() => setConnOpen(true)}
+            onNotifications={() => setNotifOpen(true)} />
         </div>
       </div>
       {nav ? <div className="tr-header-nav">{nav}</div> : null}
     </header>
     {/* Outside the header so header styles and stacking don't apply to it. */}
     {accountOpen && <AccountSheet user={user} focusName={focusName} onClose={() => setAccountOpen(false)} onConnections={() => { setAccountOpen(false); setConnOpen(true); }} />}
+    {notifOpen && <NotificationsSheet user={user} onClose={() => setNotifOpen(false)} />}
     {connOpen && <ConnectionsSheet user={user} onClose={() => setConnOpen(false)} onEditHours={() => window.dispatchEvent(new Event('paceledger:edit-presenting-hours'))} />}
     </>
   );
@@ -88,10 +97,10 @@ export function Header({ user, nav, search, onNew, chat }) {
 
 const initialsOf = name => String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
 
-// Your name in the top bar opens this menu: your profile, Calendar & Zoom,
-// presenting hours, the office TV board, help, and Sign out (which used to
-// be an icon right next to Chat, one slip away).
-function AccountMenu({ user, onProfile, onConnections }) {
+// Your name in the top bar opens this menu: your profile, Notifications,
+// Calendar & Zoom, presenting hours, the office TV board, help, and Sign out
+// (which used to be an icon right next to Chat, one slip away).
+function AccountMenu({ user, onProfile, onConnections, onNotifications }) {
   const [open, setOpen] = useState(false);
   const wrap = useRef(null);
   const button = useRef(null);
@@ -142,6 +151,7 @@ function AccountMenu({ user, onProfile, onConnections }) {
             <span>{user.email}{user.email ? ' · ' : ''}{roleLabel(user.role)}</span>
           </div>
           {item('My profile', UserRound, onProfile)}
+          {item('Notifications', Bell, onNotifications)}
           {hasActivityTools(user) ? item('Calendar & Zoom', CalendarDays, onConnections) : null}
           {hasActivityTools(user) && presentsForTeam(user) ? item('Schedule availability', CalendarClock, () => window.dispatchEvent(new Event('paceledger:edit-presenting-hours'))) : null}
           {hasActivityTools(user) && !isNativeApp() ? item('Office TV', Tv, () => window.location.assign('/tv')) : null}

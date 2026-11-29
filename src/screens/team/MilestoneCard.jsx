@@ -1,6 +1,7 @@
 // Milestone card: opens when you tap someone in the solar system. Their level,
-// how close they are to the next one, the biggest gap, this week's pace, and
-// quick ways to help (email, coaching note, review promotion, open their system).
+// how close they are to the next one, the biggest gap, their badges, this
+// week's pace, and quick ways to help (email, coaching note, review
+// promotion, open their system).
 import React, { useEffect, useRef, useState } from 'react';
 import { Activity, ArrowRight, Award, MessageSquare, X } from 'lucide-react';
 import { WEEKLY_TOTAL_TARGET } from '../../lib/pace.js';
@@ -9,6 +10,7 @@ import { GapCallout, NextLevel, RequirementList } from '../../components/milesto
 import { StatusBadge } from '../../components/ui.jsx';
 import { EmailButton } from '../../components/email.jsx';
 import { CoachingNotesPanel } from './TeamPace.jsx';
+import { BadgeRow } from '../../components/badges.jsx';
 
 export function MilestoneCard({ person, summary, pace, licensing, isYou, canCoach, currentUser, weekOf, onClose, onOpenSystem, onReviewPromotion, quiet }) {
   const [coaching, setCoaching] = useState(false);
@@ -36,6 +38,8 @@ export function MilestoneCard({ person, summary, pace, licensing, isYou, canCoac
       <NextLevel summary={summary} />
       <RequirementList summary={summary} />
       <GapCallout summary={summary} />
+
+      <BadgeRow personId={person.id} />
 
       <div className="tr-ms-week">
         <span><Activity size={14} aria-hidden="true" /> This week <strong>{st.total}/{WEEKLY_TOTAL_TARGET}</strong></span>
