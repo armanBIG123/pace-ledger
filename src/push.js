@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------------
-// Push notifications: team wins, high-fives, challenge moves, MegaPhone
-// posts and Urgent help, on the phone apps and in browsers.
+// Push notifications: team wins, high-fives, challenge moves, badges,
+// MegaPhone posts and Urgent help, on the phone apps and in browsers.
 //
 // The phone apps use the PushNotifications plugin (app builds from 1.0.2
 // on; older builds say "update the app"). Browsers use Web Push with the
@@ -25,6 +25,7 @@ export const PUSH_KINDS = [
   { key: 'wins', label: 'Team wins', sub: 'Sales, recruits, licenses, promotions and 33-appointment weeks on your team.', activity: true },
   { key: 'cheers', label: 'High-fives', sub: 'When someone reacts to one of your wins.', activity: true },
   { key: 'challenges', label: 'Challenges', sub: 'When you move into the top 3, or someone passes you.', activity: true },
+  { key: 'badges', label: 'Badges', sub: 'When you earn a new badge.', activity: true },
   { key: 'megaphone', label: 'MegaPhone', sub: 'New posts from leadership.' },
   { key: 'urgent', label: 'Urgent help', sub: 'When someone on your team asks for a hand in Urgent.', leaders: true },
 ];

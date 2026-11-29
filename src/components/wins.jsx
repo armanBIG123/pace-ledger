@@ -4,7 +4,7 @@
 // high-five them. New wins and high-fives show up live. The top 3 covers
 // the whole agency for the week.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Award, BadgeCheck, DollarSign, GraduationCap, ShieldCheck, SmilePlus, Sparkles, Star, Target, Trophy, UserPlus, X } from 'lucide-react';
+import { Award, BadgeCheck, DollarSign, GraduationCap, Medal, ShieldCheck, SmilePlus, Sparkles, Star, Target, Trophy, UserPlus, X } from 'lucide-react';
 import { addHighFive, fetchNewHighFives, fetchReactions, fetchWeeklyTop3, fetchWins, HIGH_FIVES, postDueWins, removeHighFive, subscribeWins } from '../data/wins.js';
 import { clearSharedPeople, fetchOrgDirectoryShared } from '../data/team.js';
 import { tierInfo } from '../lib/milestones.js';
@@ -14,7 +14,7 @@ import { Avatar, useAvatars } from './avatar.jsx';
 import { Modal } from './ui.jsx';
 
 const PAGE = 8;
-const KIND_ICON = { sale: DollarSign, first_sale: Star, recruit: UserPlus, joined: Sparkles, licensed: GraduationCap, promotion: Award, pace: Target, issued: ShieldCheck, exam: BadgeCheck, winners: Trophy };
+const KIND_ICON = { sale: DollarSign, first_sale: Star, recruit: UserPlus, joined: Sparkles, licensed: GraduationCap, promotion: Award, pace: Target, issued: ShieldCheck, exam: BadgeCheck, winners: Trophy, badge: Medal };
 const first = name => (name || '').trim().split(/\s+/)[0] || 'Someone';
 
 function ago(iso) {
@@ -76,9 +76,21 @@ export function winText(w, nameOf, meId) {
       return <><strong>{who}</strong> passed the {st ? `${st} ` : ''}licensing exam</>;
     }
     case 'winners': return <WinnersText w={w} meId={meId} />;
+    case 'badge': {
+      // A badge nothing else posts (data/badges.js): first appointment, 10 in
+      // 30, a 4-week streak, a challenge won.
+      const d = w.detail || {};
+      if (d.badge === 'first_appointment') return <><strong>{who}</strong> set {you ? 'your' : 'their'} first appointment! <BadgeTag>First appointment</BadgeTag></>;
+      if (d.badge === 'ten_in_30') return <><strong>{who}</strong> set 10 appointments in {you ? 'your' : 'their'} first 30 days! <BadgeTag>10 in 30</BadgeTag></>;
+      if (d.badge === 'streak_4') return <><strong>{who}</strong> hit 33 four weeks in a row! <BadgeTag>4-week streak</BadgeTag></>;
+      if (d.badge === 'champion') return <><strong>{who}</strong> won <strong>{d.challenge || 'the challenge'}</strong>{d.category ? ` (${d.category})` : ''}! <BadgeTag>Champion</BadgeTag></>;
+      return <><strong>{who}</strong> earned a badge</>;
+    }
     default: return <><strong>{who}</strong> had a win</>;
   }
 }
+
+const BadgeTag = ({ children }) => <span className="tr-win-badgetag"><Medal size={11} aria-hidden="true" /> {children}</span>;
 
 // Winners for a week: #1 for appointments set, sales and recruits (ties
 // share it). Last week's sit on top of the feed as a card (WinnersSpotlight);
@@ -246,7 +258,7 @@ function whoList(names) {
   return <><strong>{names[0]}</strong>, <strong>{names[1]}</strong> and {rest} other{rest === 1 ? '' : 's'}</>;
 }
 
-const KIND_WORD = { sale: 'sale', first_sale: 'first sale', recruit: 'recruit', joined: 'welcome', licensed: 'license', promotion: 'promotion', pace: 'week of 33', issued: 'issued policy', exam: 'exam pass' };
+const KIND_WORD = { sale: 'sale', first_sale: 'first sale', recruit: 'recruit', joined: 'welcome', licensed: 'license', promotion: 'promotion', pace: 'week of 33', issued: 'issued policy', exam: 'exam pass', badge: 'badge' };
 
 // compact: Today's side column (3 wins, then "See all", and the top 3
 // lists in full).

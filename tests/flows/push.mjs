@@ -175,11 +175,11 @@ try {
   await openNotifications(page);
   let sheet = (await page.locator('.tr-notif').innerText()).replace(/\s+/g, ' ');
   ok(/This browser On/.test(sheet) && /On\. You'll hear about the things switched on below\./.test(sheet), 'this browser: On');
-  ok(/Team wins/.test(sheet) && /High-fives/.test(sheet) && /Challenges/.test(sheet) && /MegaPhone/.test(sheet), 'the four kinds an advisor gets');
+  ok(/Team wins/.test(sheet) && /High-fives/.test(sheet) && /Challenges/.test(sheet) && /Badges/.test(sheet) && /MegaPhone/.test(sheet), 'the five kinds an advisor gets');
   ok(!/Urgent help/.test(sheet), 'no Urgent help for an advisor (that goes to leaders)');
   ok(/Getting notifications Chrome on Linux · this browser/i.test(sheet), 'the device list: ' + sheet.split(/Getting notifications/i)[1]);
   const switches = page.locator('.tr-notif-kinds [role=switch]');
-  ok(await switches.count() === 4 && (await switches.evaluateAll(els => els.every(e => e.checked))), 'all on to start');
+  ok(await switches.count() === 5 && (await switches.evaluateAll(els => els.every(e => e.checked))), 'all on to start');
   await shot(page, `${SHOTS}/02-notifications.png`);
   await page.locator('.tr-notif-kind', { hasText: 'High-fives' }).locator('.tr-switch').click();
   await page.waitForTimeout(400);
@@ -257,7 +257,7 @@ try {
   ok(st.asked === 0 && st.devices.length === 1 && st.devices[0].user_id === MORGAN.id, 'already allowed: saved for Morgan without a question');
   await openNotifications(page);
   sheet = (await page.locator('.tr-notif').innerText()).replace(/\s+/g, ' ');
-  ok(/Urgent help/.test(sheet) && /asks for a hand in Urgent/.test(sheet) && await page.locator('.tr-notif-kinds [role=switch]').count() === 5, 'leaders also get Urgent help');
+  ok(/Urgent help/.test(sheet) && /asks for a hand in Urgent/.test(sheet) && await page.locator('.tr-notif-kinds [role=switch]').count() === 6, 'leaders also get Urgent help');
   // remove it from the list
   await page.locator('.tr-notif-devices li', { hasText: 'Chrome on Linux' }).getByRole('button', { name: 'Remove' }).click();
   await page.waitForTimeout(500);
@@ -274,7 +274,7 @@ try {
   ok(await page.locator('.tr-connect-slim', { hasText: 'Never miss a win' }).count() === 0, 'no Today, no card');
   await openNotifications(page);
   sheet = (await page.locator('.tr-notif').innerText()).replace(/\s+/g, ' ');
-  ok(/MegaPhone/.test(sheet) && !/Team wins|High-fives|Challenges|Urgent help/.test(sheet), 'just MegaPhone');
+  ok(/MegaPhone/.test(sheet) && !/Team wins|High-fives|Challenges|Badges|Urgent help/.test(sheet), 'just MegaPhone');
   await page.close();
 
   // ---- 10. Phone ----
