@@ -111,11 +111,15 @@ try {
 
   // ---- phone
   page = await open(MORGAN, { width: 390, height: 844, mobile: true });
-  const listItem = page.locator('text=Team call').first();
-  await listItem.click().catch(() => {});
+  // The phone list shows the rest of this month, which may be after the
+  // last of these: open the month and tap a training's day instead.
+  await page.locator('button', { hasText: /^Month$/ }).first().click();
+  await page.waitForTimeout(300);
+  await page.locator('.tr-cal-day', { has: page.locator('.tr-cal-appt-training') }).first().click({ position: { x: 6, y: 6 } });
   await page.waitForTimeout(500);
-  if (await page.getByRole('button', { name: 'Change time or details' }).count()) {
-    await page.getByRole('button', { name: 'Change time or details' }).click();
+  const change = page.getByRole('button', { name: /Change Team call/ }).first();
+  if (await change.count()) {
+    await change.click();
     await page.waitForSelector('#tr-training-edit-title');
     await shot(page, `${SHOTS}/03-phone-edit.png`);
     ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 390, 'phone: no sideways scroll');

@@ -127,6 +127,13 @@ Deno.serve(async (req: Request) => {
       }
       const recipients = (chain.length ? chain : await leadersFor(userId, userId)).filter(p => p.id !== userId);
       if (!recipients.length) return json({ ok: true, emailed: false, reason: 'no_one' });
+      // A push to the same leaders' phones and browsers, email or not (the
+      // queue skips a repeat within the hour, so a double tap pings once).
+      await admin.rpc('pl_notify_many', {
+        p_users: recipients.map(p => p.id), p_kind: 'urgent',
+        p_title: `🆘 ${poster.display_name || 'Someone on your team'} needs a hand`,
+        p_body: String(msg.body || '').slice(0, 300), p_url: '/chat/urgent', p_collapse: `urgent:${msg.id}`,
+      });
       if (!configured) return json({ ok: true, emailed: false, error: 'email_not_configured' });
 
       const day = new Date(Date.now() - 24 * 3600_000).toISOString();

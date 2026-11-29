@@ -3,4 +3,6 @@
     <!-- PaceLedger navy (header) and white (bottom bar). -->
     <color name="pl_navy">#14202B</color>
     <color name="pl_white">#FFFFFF</color>
+    <!-- Brass: the tint on PaceLedger notifications. -->
+    <color name="pl_brass">#C49A3C</color>
 </resources>
