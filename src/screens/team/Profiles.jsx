@@ -7,10 +7,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowUpDown, Building2, ChevronRight, Flag, Hourglass, Plus, Search, ShieldCheck, UserRound, X } from 'lucide-react';
 import { addProfileNote, createEntity, fetchProfilesData, setEntityCheck } from '../../data/adminProfiles.js';
 import { fetchHierarchyPeople } from '../../data/team.js';
-import { fetchLicensingForUsers, LICENSING_STEPS } from '../../licensing.js';
+import { fetchLicensingForUsers } from '../../licensing.js';
 import { hierarchyTierLabel } from '../../hierarchy.js';
 import { personInitials } from '../../lib/format.js';
-import { ENTITY_STEPS, entityNextText, entityProgress, PERSON_STEP_TEXT, personNowText, personProgress, STALLED_DAYS } from '../../lib/profiles.js';
+import { ENTITY_STEPS, entityNextText, entityProgress, personNowText, personProgress, personStepText, STALLED_DAYS } from '../../lib/profiles.js';
 import { Avatar, useAvatars } from '../../components/avatar.jsx';
 import { SkeletonRows, TitleInfo } from '../../components/ui.jsx';
 import { EntityForm, EntitySegs, LagBadge, PersonDots } from './profileParts.jsx';
@@ -223,9 +223,9 @@ export function ProfilesBody({ user }) {
                       {flag ? <span className="tr-pf-row-reason"><Flag size={11} aria-hidden="true" /> {flag.reason}</span> : null}
                     </span>
                   </span>
-                  <span className="tr-pf-row-prog">{pp.admin ? null : <><PersonDots done={LICENSING_STEPS.map(s => !!pp.done[s.key])} currentIndex={pp.nextIndex} /><span className="tr-pf-row-count">{pp.doneCount} of 8</span></>}</span>
+                  <span className="tr-pf-row-prog">{pp.admin ? null : <><PersonDots done={pp.steps.map(s => !!pp.done[s.key])} currentIndex={pp.nextIndex} /><span className="tr-pf-row-count">{pp.doneCount} of {pp.total}</span></>}</span>
                   <span className="tr-pf-row-now">
-                    {pp.admin ? <span className="tr-pf-light">Super admin · not tracked</span> : pp.licensed ? <span className="tr-pf-ok">Appointed</span> : PERSON_STEP_TEXT[pp.next.key]}
+                    {pp.admin ? <span className="tr-pf-light">Super admin · not tracked</span> : pp.licensed ? <span className="tr-pf-ok">Appointed</span> : personStepText(pp.next.key, p)}
                     {personNowText(p, pr, pp) ? <span className="tr-pf-row-sub">{personNowText(p, pr, pp)}</span> : null}
                   </span>
                   <span className="tr-pf-row-lag">{pp.admin || pp.licensed ? null : <LagBadge days={pp.days} stalled={pp.stalled} note={pp.examAhead ? 'Exam coming up' : ''} />}</span>

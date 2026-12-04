@@ -1,7 +1,7 @@
 // Team & admin → Profiles (super admins): the subsidiary checklist for
 // entities, and where each person is on the licensing and contracting
 // path. Pure functions, so they're easy to check.
-import { contractingInApp, licensingStatus } from '../licensing.js';
+import { carrierNumbersOf, carriersFor, contractingInApp, contractsInApp, licensingStatus } from '../licensing.js';
 import { fmtDate, todayStr } from './dates.js';
 
 // No progress for this many days = "Stalled".
@@ -149,6 +149,12 @@ const PERSON_STEP_BASE = {
 // With contracting in PaceLedger, the two contracting steps read differently.
 const PERSON_STEP_APP = { insuracloud: 'Sign the producer agreement', profileSubmitted: 'Send their contracting info' };
 export const PERSON_STEP_TEXT = new Proxy(PERSON_STEP_BASE, { get: (t, k) => (contractingInApp() && PERSON_STEP_APP[k]) || t[k] });
+// A step for one person, by their solar system: contracting in PaceLedger or
+// not, and carrier writing numbers (Elite Financial Services) instead of F&G.
+export function personStepText(key, person) {
+  if (key === 'appointed' && carriersFor(person)) return 'Get the carrier writing numbers';
+  return (contractsInApp(person) && PERSON_STEP_APP[key]) || PERSON_STEP_BASE[key];
+}
 
 // Where a person is, and how long since their last step. Super admins
 // aren't tracked on this path (the same as the Org chart).
@@ -178,18 +184,29 @@ export function personNowText(person, progress, pp) {
     case 'examPassed': return p.exam_on ? `Exam ${pp.examAhead ? '' : 'was '}${short(p.exam_on)}${p.exam_attempts ? ` · attempt ${p.exam_attempts + 1}` : ''}` : '';
     case 'npn': return p.exam_passed_on ? `Passed the exam ${short(p.exam_passed_on)}` : '';
     case 'insuracloud': return person.npn ? `Licensed · NPN ${person.npn}` : '';
-    case 'profileSubmitted': return p.contracting_sent_on ? `${contractingInApp() ? 'Agreement signed' : 'Link sent'} ${short(p.contracting_sent_on)}` : '';
-    case 'appointed': return p.profile_submitted_on ? `${contractingInApp() ? 'Info sent' : 'Profile submitted'} ${short(p.profile_submitted_on)}` : '';
+    case 'profileSubmitted':
+      if (pp.ownContracting) return person.npn ? `Licensed · NPN ${person.npn}` : '';
+      return p.contracting_sent_on ? `${contractsInApp(person) ? 'Agreement signed' : 'Link sent'} ${short(p.contracting_sent_on)}` : '';
+    case 'appointed':
+      if (pp.carriers) return [p.profile_submitted_on ? `Profile submitted ${short(p.profile_submitted_on)}` : '', `${pp.carriers.filter(c => c.number).length} of ${pp.carriers.length} numbers in`].filter(Boolean).join(' · ');
+      return p.profile_submitted_on ? `${contractsInApp(person) ? 'Info sent' : 'Profile submitted'} ${short(p.profile_submitted_on)}` : '';
     default: return person.created_at ? `Joined ${short(person.created_at)}` : '';
   }
 }
 
+// Their writing number, or how many of their carriers' numbers are in.
+function appointedDetail(person) {
+  const carriers = carriersFor(person);
+  if (!carriers) return person.fg_writing_number || '';
+  const got = carriers.filter(c => carrierNumbersOf(person)[c]).length;
+  return got ? `${got} of ${carriers.length} numbers` : '';
+}
 // Each step's date (or number) on a person's profile.
 export function personStepDetail(key, person, progress) {
   const p = progress || {};
   return {
     course: short(p.course_started_on), courseDone: short(p.course_completed_on), examBooked: short(p.exam_on),
     examPassed: short(p.exam_passed_on), npn: person.npn || '', insuracloud: short(p.contracting_sent_on),
-    profileSubmitted: short(p.profile_submitted_on), appointed: person.fg_writing_number || '',
+    profileSubmitted: short(p.profile_submitted_on), appointed: appointedDetail(person),
   }[key] || '';
 }

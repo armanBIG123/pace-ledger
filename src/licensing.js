@@ -14,57 +14,99 @@ export const US_STATES = [
   'Washington', 'West Virginia', 'Wisconsin', 'Wyoming',
 ];
 
-export const LICENSING_STEPS = [
-  { key: 'course', title: 'Start your pre-licensing course', short: 'Course started' },
-  { key: 'courseDone', title: 'Finish the course', short: 'Course finished' },
-  { key: 'examBooked', title: 'Book your state exam', short: 'Exam booked' },
-  { key: 'examPassed', title: 'Pass the exam', short: 'Exam passed' },
-  { key: 'npn', title: 'Get your license number (NPN)', short: 'Licensed' },
-  { key: 'insuracloud', title: 'Get your contracting link from your manager', short: 'Link sent' },
-  { key: 'profileSubmitted', title: 'Submit your contracting profile', short: 'Profile submitted' },
-  { key: 'appointed', title: 'Get your F&G writing number', short: 'Appointed' },
+// The path from "just joined" to licensed and appointed. Most solar
+// systems contract through BIG: a contracting link from the manager (or,
+// with contracting in PaceLedger, the producer agreement), the contracting
+// profile, then the F&G writing number. A solar system that contracts on
+// its own (Elite Financial Services: solar_systems.contracting = false)
+// skips the link, and one with its own carriers
+// (solar_systems.writing_carriers) gets a writing number from each.
+const BASE_STEPS = [
+  { key: 'course', title: 'Start your pre-licensing course', short: 'Course started', leader: 'Start the pre-licensing course' },
+  { key: 'courseDone', title: 'Finish the course', short: 'Course finished', leader: 'Finish the course' },
+  { key: 'examBooked', title: 'Book your state exam', short: 'Exam booked', leader: 'Book the state exam' },
+  { key: 'examPassed', title: 'Pass the exam', short: 'Exam passed', leader: 'Pass the exam' },
+  { key: 'npn', title: 'Get your license number (NPN)', short: 'Licensed', leader: 'Get their license number (NPN)' },
+  { key: 'insuracloud', title: 'Get your contracting link from your manager', short: 'Link sent', leader: 'Send them the contracting link' },
+  { key: 'profileSubmitted', title: 'Submit your contracting profile', short: 'Profile submitted', leader: 'Submit their contracting profile' },
+  { key: 'appointed', title: 'Get your F&G writing number', short: 'Appointed', leader: 'Get their F&G writing number' },
 ];
-
-// The next step in a leader's words ("Book the state exam", "Send them the
-// contracting link").
-const LEADER_STEP = {
-  course: 'Start the pre-licensing course', courseDone: 'Finish the course', examBooked: 'Book the state exam',
-  examPassed: 'Pass the exam', npn: 'Get their license number (NPN)', insuracloud: 'Send them the contracting link',
-  profileSubmitted: 'Submit their contracting profile', appointed: 'Get their F&G writing number',
-};
-export const leaderStepText = step => (step ? LEADER_STEP[step.key] || step.title : '');
-
 // Contracting in PaceLedger (Profiles -> Contracting -> Setup -> Turn it on)
 // replaces the contracting link. The same two steps keep their place on the
 // path: the producer agreement where the link was, and sending the
 // contracting info where the profile was. Their dates are filled in by the
 // database when the agreement is countersigned and the info is sent, so
 // every screen that reads this path keeps working.
-const STEP_WORDS = {
-  insuracloud: {
-    old: { title: 'Get your contracting link from your manager', short: 'Link sent', leader: 'Send them the contracting link' },
-    app: { title: 'Sign your producer agreement', short: 'Agreement signed', leader: 'Have them sign their producer agreement' },
-  },
-  profileSubmitted: {
-    old: { title: 'Submit your contracting profile', short: 'Profile submitted', leader: 'Submit their contracting profile' },
-    app: { title: 'Send your contracting info', short: 'Info sent', leader: 'Have them send their contracting info' },
-  },
+const IN_APP_WORDS = {
+  insuracloud: { title: 'Sign your producer agreement', short: 'Agreement signed', leader: 'Have them sign their producer agreement' },
+  profileSubmitted: { title: 'Send your contracting info', short: 'Info sent', leader: 'Have them send their contracting info' },
 };
+const CARRIER_WORDS = { title: 'Get your carrier writing numbers', short: 'Appointed', leader: 'Get their carrier writing numbers' };
+
+// The solar systems (set once the signed-in person's profile loads), and
+// whether contracting in PaceLedger is turned on.
+const systems = new Map();
+let mySystemId = null;
+let contractingOn = false;
 let inApp = false;
+export function setLicensingSystems(list, homeId) {
+  systems.clear();
+  (list || []).forEach(x => systems.set(x.id, x));
+  mySystemId = homeId || null;
+  refreshMySteps();
+}
+// Someone's solar system: theirs if known, otherwise the signed-in person's.
+const systemOf = person => systems.get((person && person.solar_system_id) || mySystemId) || null;
+// Contracts on its own (not through BIG): no contracting link step.
+const ownContracting = person => { const x = systemOf(person); return !!x && x.contracting === false; };
+// Their solar system's carriers, or null for the F&G writing number.
+export function carriersFor(person) {
+  const x = systemOf(person);
+  return x && Array.isArray(x.writing_carriers) && x.writing_carriers.length ? x.writing_carriers : null;
+}
+// The writing numbers someone has from those carriers ({ carrier: number }).
+export function carrierNumbersOf(person) {
+  const all = (person && person.carrier_writing_numbers) || {};
+  const out = {};
+  Object.keys(all).forEach(k => { if (all[k] && String(all[k]).trim()) out[k] = String(all[k]).trim(); });
+  return out;
+}
+
+// Whether someone contracts in PaceLedger (producer agreement and form):
+// it's turned on and their solar system contracts through BIG.
+export const contractsInApp = person => contractingOn && !ownContracting(person);
+
+// The steps on someone's path, in order.
+export function stepsFor(person) {
+  const own = ownContracting(person);
+  const app = contractingOn && !own;
+  const carriers = carriersFor(person);
+  return BASE_STEPS
+    .filter(x => !(own && x.key === 'insuracloud'))
+    .map(x => ({ ...x, ...(app && IN_APP_WORDS[x.key] ? IN_APP_WORDS[x.key] : {}), ...(carriers && x.key === 'appointed' ? CARRIER_WORDS : {}) }));
+}
+
+// The signed-in person's own path. Screens that show one person's path
+// use licensingStatus(...).steps instead.
+export const LICENSING_STEPS = BASE_STEPS.map(x => ({ ...x }));
+function refreshMySteps() { LICENSING_STEPS.splice(0, LICENSING_STEPS.length, ...stepsFor(null)); }
+
+// The next step in a leader's words ("Book the state exam", "Send them the
+// contracting link").
+export const leaderStepText = step => (step ? step.leader || step.title : '');
+
+// contractingInApp(): the signed-in person contracts in PaceLedger (it's
+// turned on, and their solar system contracts through BIG).
 export const contractingInApp = () => inApp;
-export function setContractingInApp(on) {
+export function setContractingInApp(on, enabled = on) {
   inApp = !!on;
-  for (const s of LICENSING_STEPS) {
-    const w = STEP_WORDS[s.key];
-    if (!w) continue;
-    const pick = inApp ? w.app : w.old;
-    s.title = pick.title; s.short = pick.short;
-    LEADER_STEP[s.key] = pick.leader;
-  }
+  contractingOn = !!enabled;
+  refreshMySteps();
 }
 
 // The F&G writing number usually arrives within this many business days of
-// the contracting profile being submitted.
+// the contracting profile being submitted. (Other carriers' timing varies,
+// so there's no due date for those.)
 export const WRITING_NUMBER_BUSINESS_DAYS = 2;
 
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -86,12 +128,19 @@ export function businessDaysBetween(fromStr, toStr) {
 
 const filled = v => !!(v && String(v).trim());
 
-// Where someone is: which steps are done, the next one, and whether
-// they're fully licensed. `profile` needs npn and fg_writing_number.
+// Any writing number: the F&G one, or one from any carrier.
+export const hasAnyWritingNumber = profile => filled(profile && profile.fg_writing_number) || Object.keys(carrierNumbersOf(profile)).length > 0;
+
+// Where someone is: their steps, which are done, the next one, and whether
+// they're fully licensed. `profile` needs npn and fg_writing_number (and
+// carrier_writing_numbers and solar_system_id, where there are any).
 export function licensingStatus(progress, profile) {
   const p = progress || {};
+  const steps = stepsFor(profile);
+  const carriers = carriersFor(profile);
+  const numbers = carrierNumbersOf(profile);
   const npn = filled(profile && profile.npn);
-  const appointed = filled(profile && profile.fg_writing_number);
+  const appointed = hasAnyWritingNumber(profile);
   const licensedNow = npn && appointed;
   // Anyone with a license number has, by definition, done the earlier steps.
   const done = {
@@ -104,10 +153,12 @@ export function licensingStatus(progress, profile) {
     profileSubmitted: appointed || !!p.profile_submitted_on,
     appointed,
   };
-  const doneCount = LICENSING_STEPS.filter(s => done[s.key]).length;
-  const next = LICENSING_STEPS.find(s => !done[s.key]) || null;
-  const nextIndex = next ? LICENSING_STEPS.indexOf(next) : LICENSING_STEPS.length;
-  return { done, doneCount, total: LICENSING_STEPS.length, next, nextIndex, licensed: licensedNow };
+  const doneCount = steps.filter(s => done[s.key]).length;
+  const next = steps.find(s => !done[s.key]) || null;
+  const nextIndex = next ? steps.indexOf(next) : steps.length;
+  // With carriers: which ones they have a number from so far.
+  const carrierStatus = carriers ? carriers.map(c => ({ carrier: c, number: numbers[c] || '' })) : null;
+  return { steps, done, doneCount, total: steps.length, next, nextIndex, licensed: licensedNow, carriers: carrierStatus, ownContracting: ownContracting(profile) };
 }
 
 export function daysBetween(a, b) {

@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Award, ChevronRight, Mail } from 'lucide-react';
-import { contractingInApp, fetchLicensingForUsers, markContractingStep } from '../../licensing.js';
+import { contractingInApp, contractsInApp, fetchLicensingForUsers, markContractingStep } from '../../licensing.js';
 import { buildRecruitBoard, RECRUIT_STAGES, salesLookupIds } from '../../lib/recruits.js';
 import { todayStr } from '../../lib/dates.js';
 import { fetchHierarchyPeople } from '../../data/team.js';
@@ -89,20 +89,24 @@ export function RecruitsSubView({ user, members, loadingMembers, emptyMessage })
       return { main: markBtn('Mark link sent', 'sent', `Marked the contracting link as sent to ${p.display_name}.`, true), more: [] };
     }
     if (r.stage === 'contracting' && r.step === 'profile') {
+      // A solar system that contracts on its own (Elite Financial Services):
+      // no contracting link, and a writing number from each carrier.
+      const own = r.st && r.st.ownContracting;
       return {
-        main: markBtn('Mark profile submitted', 'submitted', `Marked ${p.display_name}'s contracting profile as submitted.`, !!r.flag),
+        main: markBtn('Mark profile submitted', 'submitted', `Marked ${p.display_name}'s contracting profile as submitted.`, own || !!r.flag),
         more: [
-          p.email ? { label: 'Email a reminder', onClick: email(p.email, p.display_name, 'Your contracting profile',
-            `Hi ${first(p.display_name)},\n\nQuick reminder to finish and submit your contracting profile from the link I sent. Your F&G writing number usually arrives within 2 business days after that, and then you're ready to write business.\n\n${me}`) } : null,
-          { label: 'Undo "link sent"', disabled: busy, onClick: () => mark(r, 'unsent', 'Undone.') },
+          p.email ? { label: 'Email a reminder', onClick: email(p.email, p.display_name, 'Your contracting profile', own
+            ? `Hi ${first(p.display_name)},\n\nQuick reminder to finish and submit your contracting profile. Your carrier writing numbers come after that, and then you're ready to write business.\n\n${me}`
+            : `Hi ${first(p.display_name)},\n\nQuick reminder to finish and submit your contracting profile from the link I sent. Your F&G writing number usually arrives within 2 business days after that, and then you're ready to write business.\n\n${me}`) } : null,
+          own ? null : { label: 'Undo "link sent"', disabled: busy, onClick: () => mark(r, 'unsent', 'Undone.') },
         ],
       };
     }
     if (r.stage === 'contracting' && r.step === 'number') {
       return {
         main: r.flag === 'late' ? { label: 'Email agency', gold: true, onClick: email(AGENCY_EMAIL, 'Agency', `F&G writing number for ${p.display_name}`,
-          `Hi,\n\n${p.display_name} ${contractingInApp() ? 'sent their contracting info' : 'submitted their contracting profile'} on ${fmtLong(r.pr.profile_submitted_on)} and hasn't received their F&G writing number yet.\n\nNPN: ${p.npn || 'on file in PaceLedger'}\n\nCould you check on it?\n\nThanks,\n${me}`) } : null,
-        more: contractingInApp() ? [] : [{ label: 'Undo "profile submitted"', disabled: busy, onClick: () => mark(r, 'unsubmitted', 'Undone.') }],
+          `Hi,\n\n${p.display_name} ${contractsInApp(p) ? 'sent their contracting info' : 'submitted their contracting profile'} on ${fmtLong(r.pr.profile_submitted_on)} and hasn't received their F&G writing number yet.\n\nNPN: ${p.npn || 'on file in PaceLedger'}\n\nCould you check on it?\n\nThanks,\n${me}`) } : null,
+        more: contractsInApp(p) ? [] : [{ label: 'Undo "profile submitted"', disabled: busy, onClick: () => mark(r, 'unsubmitted', 'Undone.') }],
       };
     }
     if (r.stage === 'ready') {

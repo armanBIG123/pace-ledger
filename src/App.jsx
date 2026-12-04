@@ -11,7 +11,7 @@ import { AdminView, AdvisorView, LimitedView, ManagerView } from './views/RoleVi
 import { activityToolsOn, isAdmin } from './lib/roles.js';
 import { fetchSolarSystems } from './data/solarSystems.js';
 import { fetchContractingSettings } from './data/contracting.js';
-import { setContractingInApp } from './licensing.js';
+import { setContractingInApp, setLicensingSystems } from './licensing.js';
 import { setAgencyName } from './lib/agency.js';
 import { forgetAll } from './data/live.js';
 
@@ -164,9 +164,13 @@ function AccountApp() {
         if (cancelled) return;
         // Contracting in PaceLedger, once a super admin turns it on (Profiles ->
         // Contracting), for solar systems that contract through BIG (not
-        // Elite Financial Services: their manager sends their own link).
+        // Elite Financial Services: they contract on their own, with their
+        // own carriers). Each person's licensing path follows their solar
+        // system (licensing.js).
         const homeSystem = (systems || []).find(s => data && s.id === data.solar_system_id) || null;
-        setContractingInApp(!!(contracting && contracting.enabled) && !(homeSystem && homeSystem.contracting === false));
+        const enabled = !!(contracting && contracting.enabled);
+        setLicensingSystems(systems, data && data.solar_system_id);
+        setContractingInApp(enabled && !(homeSystem && homeSystem.contracting === false), enabled);
         setAgencyName(homeSystem && homeSystem.email_name);
         if (error) setProfileError('Could not load your profile. Try refreshing the page.');
         setProfile(data ? { ...data, _leads: leads, _systems: systems, _phone: phone } : null);

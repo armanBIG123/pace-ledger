@@ -167,8 +167,11 @@ export function hasConsecutivePair(months) {
   }
   return false;
 }
+// Licensed and appointed: an NPN and a writing number (F&G, or from any
+// of their solar system's carriers).
 export function isLicensed(profile) {
-  return !!(profile?.npn?.trim() && profile?.fg_writing_number?.trim());
+  const carrier = Object.values(profile?.carrier_writing_numbers || {}).some(v => String(v || '').trim());
+  return !!(profile?.npn?.trim() && (profile?.fg_writing_number?.trim() || carrier));
 }
 // Evaluates every requirement for someone's NEXT tier and returns a
 // structured result the UI can render directly — nothing here is

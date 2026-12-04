@@ -93,14 +93,18 @@ const open = async (who, { setup = SETUP, ...opts } = {}) => {
 };
 const tiles = page => page.locator('.tr-pay-tiles').innerText();
 const prevMonth = async page => { await page.getByRole('button', { name: 'Previous month' }).click(); await page.waitForTimeout(500); };
+// The payouts here are from October 2026: step back to it from whatever
+// month it is now.
+const toOctober = async page => { for (let i = 0; i < 24 && !/Paid in October/.test(await tiles(page)); i++) await prevMonth(page); };
+const THIS_MONTH = new Date().toLocaleString('en-US', { month: 'long' });
 const errs = page => page.errors.filter(e => !/not mocked|ERR_/.test(e));
 
 try {
   // ---- Jordan: his own pay ---------------------------------------------------
   let page = await open(JORDAN);
-  ok(/Paid in November\s*\$0\.00/.test(await tiles(page)), 'Jordan, November: nothing paid yet');
+  ok(new RegExp(`Paid in ${THIS_MONTH}\\s*\\$0\\.00`).test(await tiles(page)), `Jordan, ${THIS_MONTH}: nothing paid yet`);
   ok(await page.getByRole('button', { name: 'My team' }).count() === 0, 'an advisor has no team view');
-  await prevMonth(page);
+  await toOctober(page);
   ok(/Paid in October\s*\$168\.34/.test(await tiles(page)), 'October: $168.34 paid (his payout)');
   const payout = page.locator('.tr-pay-payout').first();
   ok(/Tue, Oct 13/.test(await payout.innerText()) && /3 lines from 1 client/.test(await payout.innerText()), 'the payout: date, 3 lines, 1 client');
@@ -117,7 +121,7 @@ try {
 
   // ---- Dana: her pay and her team ---------------------------------------------
   page = await open(DANA);
-  await prevMonth(page);
+  await toOctober(page);
   const dt = await tiles(page);
   ok(/Paid in October\s*\$6,057\.66/.test(dt), 'Dana, October: her two payouts ($4,453.49 + $1,604.17) ' + dt.replace(/\s+/g, ' '));
   ok(await page.locator('.tr-pay-payout').count() === 2, 'two payouts listed');
@@ -178,7 +182,7 @@ try {
 
   // ---- phone ---------------------------------------------------------------------
   page = await open(DANA, { width: 390, height: 844, mobile: true });
-  await prevMonth(page);
+  await toOctober(page);
   await page.locator('.tr-pay-payout-head').first().click();
   await page.waitForTimeout(300);
   await shot(page, `${SHOTS}/06-phone.png`, { fullPage: true });

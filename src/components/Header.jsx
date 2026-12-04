@@ -16,6 +16,7 @@ import { hasActivityTools, isGalaxyAdmin, roleLabel } from '../lib/roles.js';
 import { askConfirm } from './confirm.jsx';
 import { ConnectionsSheet, presentsForTeam } from './connections.jsx';
 import { NotificationsSheet } from './notifications.jsx';
+import { carriersFor } from '../licensing.js';
 
 // True when the top bar's row is wider than the screen (only with very
 // large phone text): then the PaceLedger wordmark steps aside (the shield
@@ -358,10 +359,19 @@ export function ProfileForm({ user, focusName }) {
           <span>NPN (license number)</span>
           <input value={npn} onChange={e => { setNpn(e.target.value); setDone(false); setError(''); }} placeholder={saved ? 'Not added yet' : 'Loading…'} inputMode="numeric" autoComplete="off" maxLength={20} disabled={!saved} />
         </label>
-        <label className="tr-field">
-          <span>F&amp;G writing number</span>
-          <input value={fg} onChange={e => { setFg(e.target.value); setDone(false); setError(''); }} placeholder={saved ? 'Not added yet' : 'Loading…'} autoComplete="off" autoCapitalize="characters" maxLength={40} disabled={!saved} />
-        </label>
+        {carriersFor(null) ? (
+          // Elite Financial Services: a writing number from each carrier, on
+          // the Contracting tab (Growth → Licensing).
+          <div className="tr-field">
+            <span>Writing numbers</span>
+            <small className="tr-field-hint" style={{ marginTop: 6 }}>One from each of your carriers. Add them on your Contracting tab.</small>
+          </div>
+        ) : (
+          <label className="tr-field">
+            <span>F&amp;G writing number</span>
+            <input value={fg} onChange={e => { setFg(e.target.value); setDone(false); setError(''); }} placeholder={saved ? 'Not added yet' : 'Loading…'} autoComplete="off" autoCapitalize="characters" maxLength={40} disabled={!saved} />
+          </label>
+        )}
       </div>
       {error && <div className="tr-error">{error}</div>}
       <div className="tr-profile-actions">

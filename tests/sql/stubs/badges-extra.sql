@@ -30,3 +30,7 @@ insert into public.appointments (user_id, client_name, week_of, created_at)
 alter table public.appointments enable trigger user;
 insert into public.challenges (title, metrics, theme, starts_at, ends_at, show_until, solar_system_id)
   values ('October Sprint', array['appointments'], 'classic', '2026-10-17 05:00+00', '2026-11-01 05:00+00', '2026-11-08 06:00+00', 'aaaaaaaa-0000-0000-0000-000000000001');
+-- The seeded BIG Bird Blitz really ended Nov 30; here it's still running
+-- when the migration's catch-up runs (the test ends it itself later).
+update public.challenges set starts_at = now() - interval '3 days', ends_at = now() + interval '3 days', show_until = now() + interval '10 days'
+ where title = 'BIG Bird Blitz';

@@ -27,7 +27,7 @@ export async function fetchPromotionRequests(userIds) {
 export function resultsForEmail(progress) {
   return progress.results.map(req => {
     const v = requirementView(req);
-    if (req.type === 'licensed') return { label: 'Licensed', result: req.met ? 'NPN and F&G writing number on file' : 'Not yet', met: !!req.met };
+    if (req.type === 'licensed') return { label: 'Licensed', result: req.met ? 'NPN and writing number on file' : 'Not yet', met: !!req.met };
     if (req.kind === 'money-consecutive') {
       const months = (v.months || []).map(m => `${m.label} ${m.value}`).join(', ');
       return { label: v.label, result: `${v.value}${months ? ` (${months})` : ''}`, met: !!req.met };
