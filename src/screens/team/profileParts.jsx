@@ -33,7 +33,7 @@ export function EntitySegs({ done, currentIndex, flagged = false }) {
 }
 
 // 8 dots: licensing (5), then contracting (3).
-export function PersonDots({ done, currentIndex, total = 8, split = 5 }) {
+export function PersonDots({ done, currentIndex, total = done.length, split = 5 }) {
   return (
     <span className="tr-pf-dots" aria-hidden="true">
       {Array.from({ length: total }, (_, i) => (

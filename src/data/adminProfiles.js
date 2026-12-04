@@ -145,12 +145,13 @@ export async function clearPersonFlag(userId) {
 
 // ---- A person's licensing and contracting steps -------------------------------------
 // data: any of course_started_on, course_completed_on, exam_on, exam_passed_on,
-// contracting_sent_on, profile_submitted_on ('' clears), npn, fg_writing_number.
+// contracting_sent_on, profile_submitted_on ('' clears), npn, fg_writing_number,
+// carrier_writing_numbers ({ carrier: number }, the whole set).
 export async function adminUpdateLicensing(userId, data) {
   const { data: out, error } = await supabase.rpc('admin_update_licensing', { p_user: userId, p_data: data });
   if (error || !out) {
     const m = error ? error.message : '';
-    return { ok: false, error: /npn_digits/.test(m) ? 'The NPN is numbers only.' : /fg_too_long/.test(m) ? 'That writing number is too long.' : "Couldn't save. Check your connection and try again." };
+    return { ok: false, error: /npn_digits/.test(m) ? 'The NPN is numbers only.' : /fg_too_long|carrier_number_too_long/.test(m) ? 'That writing number is too long.' : "Couldn't save. Check your connection and try again." };
   }
-  return { ok: true, progress: out.progress, npn: out.npn, fg_writing_number: out.fg_writing_number, licensed_at: out.licensed_at };
+  return { ok: true, progress: out.progress, npn: out.npn, fg_writing_number: out.fg_writing_number, carrier_writing_numbers: out.carrier_writing_numbers, licensed_at: out.licensed_at };
 }

@@ -3,23 +3,38 @@
 import { useState } from 'react';
 import { Building2, ChevronLeft, Circle, CircleDot, CheckCircle2, Flag, Pencil } from 'lucide-react';
 import { adminUpdateLicensing, clearPersonFlag, setPersonFlag } from '../../data/adminProfiles.js';
-import { contractingInApp, LICENSING_STEPS } from '../../licensing.js';
+import { carrierNumbersOf, contractsInApp } from '../../licensing.js';
 import { hierarchyTierLabel } from '../../hierarchy.js';
 import { personInitials } from '../../lib/format.js';
-import { entityProgress, PERSON_STEP_TEXT, personProgress, personStepDetail } from '../../lib/profiles.js';
+import { entityProgress, personProgress, personStepDetail, personStepText } from '../../lib/profiles.js';
 import { Avatar } from '../../components/avatar.jsx';
 import { FlagBar, FlagDialog, LagBadge, NotesCard, PersonDots, stampDate } from './profileParts.jsx';
 import { roleLabel } from '../../lib/roles.js';
 
 const personReasons = () => ['Not responding', 'Waiting on the exam', 'Waiting on contracting', 'Waiting on the carrier', 'Needs help from their upline'];
-// The editable fields behind the 8 steps, in order.
-const EDIT_FIELDS = [
+// The editable fields behind the steps, in order. Someone whose solar
+// system contracts on its own (Elite Financial Services) has no contracting
+// link, and a writing number per carrier instead of the F&G one
+// ('carrier:<name>' fields).
+const BASE_FIELDS = [
   ['course_started_on', 'Course started', 'date'], ['course_completed_on', 'Course finished', 'date'],
   ['exam_on', 'Exam date', 'date'], ['exam_passed_on', 'Exam passed', 'date'],
   ['npn', 'NPN (license number)', 'text'], ['contracting_sent_on', 'Contracting link sent', 'date'],
   ['profile_submitted_on', 'Contracting profile submitted', 'date'], ['fg_writing_number', 'F&G writing number', 'text'],
 ];
-const fieldLabel = (k, label) => (!contractingInApp() ? label : k === 'contracting_sent_on' ? 'Agreement countersigned' : k === 'profile_submitted_on' ? 'Contracting info sent' : label);
+function editFields(person, pp) {
+  const out = BASE_FIELDS.filter(([k]) => !(pp.ownContracting && k === 'contracting_sent_on') && !(pp.carriers && k === 'fg_writing_number'));
+  if (pp.carriers) pp.carriers.forEach(c => out.push([`carrier:${c.carrier}`, `${c.carrier} writing number`, 'text']));
+  return out;
+}
+const fieldLabel = (k, label, person) => (!contractsInApp(person) ? label : k === 'contracting_sent_on' ? 'Agreement countersigned' : k === 'profile_submitted_on' ? 'Contracting info sent' : label);
+const isText = k => k === 'npn' || k === 'fg_writing_number' || k.startsWith('carrier:');
+// A field's value as saved now.
+function savedValue(k, person, p) {
+  if (k.startsWith('carrier:')) return carrierNumbersOf(person)[k.slice(8)] || '';
+  if (k === 'npn' || k === 'fg_writing_number') return person[k] || '';
+  return p[k] ? String(p[k]).slice(0, 10) : '';
+}
 
 export function PersonProfile({ person, progress, flag, people, entities, checksOf, photo, backLabel = 'Back', onBack, onOpenEntity, onChanged, onFlagChanged }) {
   const [flagging, setFlagging] = useState(false);
@@ -30,29 +45,42 @@ export function PersonProfile({ person, progress, flag, people, entities, checks
   const [note, setNote] = useState('');
   const pp = personProgress(person, progress);
   const p = progress || {};
+  const EDIT_FIELDS = editFields(person, pp);
+  const licCount = pp.steps.findIndex(x => x.key === 'npn') + 1; // licensing steps, then contracting
   const manager = person.manager_id ? people.find(x => x.id === person.manager_id) : null;
   const mine = entities.filter(e => e.partner_id === person.id);
 
   function startEdit() {
     const f = {};
-    EDIT_FIELDS.forEach(([k]) => { f[k] = k === 'npn' || k === 'fg_writing_number' ? (person[k] || '') : (p[k] ? String(p[k]).slice(0, 10) : ''); });
+    EDIT_FIELDS.forEach(([k]) => { f[k] = savedValue(k, person, p); });
     setForm(f); setErr(''); setEditing(true);
   }
   async function saveEdit(e) {
     e.preventDefault();
     const changed = {};
+    let carriersChanged = false;
     EDIT_FIELDS.forEach(([k]) => {
-      const before = k === 'npn' || k === 'fg_writing_number' ? (person[k] || '') : (p[k] ? String(p[k]).slice(0, 10) : '');
-      if ((form[k] || '').trim() !== before) changed[k] = (form[k] || '').trim();
+      if ((form[k] || '').trim() === savedValue(k, person, p)) return;
+      if (k.startsWith('carrier:')) carriersChanged = true;
+      else changed[k] = (form[k] || '').trim();
     });
+    // The carriers' numbers go together, as the whole set.
+    if (carriersChanged) {
+      changed.carrier_writing_numbers = { ...carrierNumbersOf(person) };
+      EDIT_FIELDS.forEach(([k]) => {
+        if (!k.startsWith('carrier:')) return;
+        const v = (form[k] || '').trim();
+        if (v) changed.carrier_writing_numbers[k.slice(8)] = v; else delete changed.carrier_writing_numbers[k.slice(8)];
+      });
+    }
     if (!Object.keys(changed).length) { setEditing(false); return; }
     setBusy(true); setErr('');
     const res = await adminUpdateLicensing(person.id, changed);
     setBusy(false);
     if (!res.ok) { setErr(res.error); return; }
-    onChanged({ npn: res.npn, fg_writing_number: res.fg_writing_number, licensed_at: res.licensed_at }, res.progress);
+    onChanged({ npn: res.npn, fg_writing_number: res.fg_writing_number, licensed_at: res.licensed_at, ...(res.carrier_writing_numbers ? { carrier_writing_numbers: res.carrier_writing_numbers } : {}) }, res.progress);
     setEditing(false);
-    setNote('Saved. They see the same steps in Growth → Licensing.');
+    setNote(person.activity_tools === false || pp.ownContracting ? 'Saved. They see the same steps on their Contracting tab.' : 'Saved. They see the same steps in Growth → Licensing.');
   }
   async function saveFlag(reason) {
     const res = await setPersonFlag(person.id, reason);
@@ -70,7 +98,7 @@ export function PersonProfile({ person, progress, flag, people, entities, checks
     return (
       <li key={s.key} className={isDone ? 'tr-pf-lic-done' : isNow ? 'tr-pf-lic-now' : ''}>
         <span className="tr-pf-step-icon" aria-hidden="true">{isDone ? <CheckCircle2 size={17} /> : isNow ? <CircleDot size={17} /> : <Circle size={17} />}</span>
-        <span className="tr-pf-lic-text">{isDone ? s.short : PERSON_STEP_TEXT[s.key]}{isDone ? <span className="tr-sr-only"> (done)</span> : isNow ? <span className="tr-sr-only"> (the step they're on)</span> : null}</span>
+        <span className="tr-pf-lic-text">{isDone ? s.short : personStepText(s.key, person)}{isDone ? <span className="tr-sr-only"> (done)</span> : isNow ? <span className="tr-sr-only"> (the step they're on)</span> : null}</span>
         <span className="tr-pf-lic-detail">{isNow ? <LagBadge days={pp.days} stalled={pp.stalled} note={pp.examAhead ? `Exam ${personStepDetail('examBooked', person, progress)}` : ''} /> : detail}</span>
       </li>
     );
@@ -102,18 +130,18 @@ export function PersonProfile({ person, progress, flag, people, entities, checks
         <section className="tr-card tr-pf-checklist" aria-labelledby="tr-pf-lic-title">
           <div className="tr-pf-checklist-head">
             <h3 className="tr-pf-box-title" id="tr-pf-lic-title">Licensing and contracting</h3>
-            <PersonDots done={LICENSING_STEPS.map(s => !!pp.done[s.key])} currentIndex={pp.nextIndex} />
-            <span className="tr-pf-light">{pp.admin ? 'Admin · not tracked' : pp.licensed ? 'All 8 steps done' : `${pp.doneCount} of 8 · now on step ${pp.nextIndex + 1}`}</span>
+            <PersonDots done={pp.steps.map(s => !!pp.done[s.key])} currentIndex={pp.nextIndex} />
+            <span className="tr-pf-light">{pp.admin ? 'Admin · not tracked' : pp.licensed ? `All ${pp.total} steps done` : `${pp.doneCount} of ${pp.total} · now on step ${pp.nextIndex + 1}`}</span>
           </div>
           {editing ? (
             <form className="tr-pf-editsteps" onSubmit={saveEdit}>
-              <p className="tr-pf-light">Fix a date or number, or clear one. They see the same steps in Growth → Licensing.</p>
+              <p className="tr-pf-light">Fix a date or number, or clear one. They see the same steps on their side.</p>
               <div className="tr-form-grid">
                 {EDIT_FIELDS.map(([k, label, type]) => (
                   <label key={k} className="tr-field">
-                    <span>{fieldLabel(k, label)}</span>
+                    <span>{fieldLabel(k, label, person)}</span>
                     <input type={type} value={form[k] || ''} onChange={e => { setForm(prev => ({ ...prev, [k]: e.target.value })); setErr(''); }}
-                      {...(type === 'text' ? { autoComplete: 'off', maxLength: k === 'npn' ? 20 : 40, inputMode: k === 'npn' ? 'numeric' : undefined } : {})} />
+                      {...(isText(k) ? { autoComplete: 'off', maxLength: k === 'npn' ? 20 : 40, inputMode: k === 'npn' ? 'numeric' : undefined } : {})} />
                   </label>
                 ))}
               </div>
@@ -126,9 +154,9 @@ export function PersonProfile({ person, progress, flag, people, entities, checks
           ) : (
             <>
               <h4 className="tr-pf-lic-group">Licensing</h4>
-              <ol className="tr-pf-licsteps">{LICENSING_STEPS.slice(0, 5).map((s, i) => stepLine(s, i))}</ol>
+              <ol className="tr-pf-licsteps">{pp.steps.slice(0, licCount).map((s, i) => stepLine(s, i))}</ol>
               <h4 className="tr-pf-lic-group">Contracting</h4>
-              <ol className="tr-pf-licsteps" start={6}>{LICENSING_STEPS.slice(5).map((s, i) => stepLine(s, i + 5))}</ol>
+              <ol className="tr-pf-licsteps" start={licCount + 1}>{pp.steps.slice(licCount).map((s, i) => stepLine(s, i + licCount))}</ol>
             </>
           )}
         </section>
@@ -139,7 +167,9 @@ export function PersonProfile({ person, progress, flag, people, entities, checks
             <dl className="tr-pf-dl">
               <div><dt>Email</dt><dd>{person.email ? <a href={`mailto:${person.email}`}>{person.email}</a> : <span className="tr-pf-light">Not added</span>}</dd></div>
               <div><dt>NPN</dt><dd>{person.npn || <span className="tr-pf-light">Not added yet</span>}</dd></div>
-              <div><dt>F&amp;G writing #</dt><dd>{person.fg_writing_number || <span className="tr-pf-light">Not added yet</span>}</dd></div>
+              {pp.carriers ? pp.carriers.map(c => (
+                <div key={c.carrier}><dt>{c.carrier} writing #</dt><dd>{c.number || <span className="tr-pf-light">Not added yet</span>}</dd></div>
+              )) : <div><dt>F&amp;G writing #</dt><dd>{person.fg_writing_number || <span className="tr-pf-light">Not added yet</span>}</dd></div>}
               <div><dt>Resident state</dt><dd>{p.resident_state || <span className="tr-pf-light">Not added yet</span>}</dd></div>
               {p.course_provider ? <div><dt>Course</dt><dd>{p.course_provider}</dd></div> : null}
               {p.exam_attempts ? <div><dt>Exam attempts</dt><dd>{p.exam_attempts + (p.exam_passed_on ? 1 : 0)}</dd></div> : null}

@@ -1,7 +1,7 @@
 // Pieces of Growth (My work → Growth): your level and path, progress to the next level, the promotion ladder, licensing tracker and incentives.
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Pencil } from 'lucide-react';
-import { addBusinessDays, contractingInApp, daysBetween, examWhen, fetchLicensingProgress, LICENSING_STEPS, licensingStatus, saveLicensingProgress, US_STATES, WRITING_NUMBER_BUSINESS_DAYS } from '../licensing.js';
+import { addBusinessDays, carrierNumbersOf, carriersFor, contractingInApp, daysBetween, examWhen, fetchLicensingProgress, licensingStatus, saveLicensingProgress, US_STATES, WRITING_NUMBER_BUSINESS_DAYS } from '../licensing.js';
 import { computeDownline, computeReadiness, computeTierProgress, HIERARCHY_TIER_WINDOW_LABELS, HIERARCHY_TIERS, isLicensed, nextTierAfter } from '../hierarchy.js';
 import { fmtShortDate, todayStr, weekStartOf } from '../lib/dates.js';
 import { DATE_SET_OPTIONS, getStatus, WEEKLY_TOTAL_TARGET } from '../lib/pace.js';
@@ -207,6 +207,25 @@ export function IncentivesBody() {
   );
 }
 
+// A solar system with its own carriers (Elite Financial Services): one
+// writing number from each, ticked off as they're added.
+function CarrierChecklist({ carriers }) {
+  const got = carriers.filter(c => c.number).length;
+  return (
+    <span className="tr-lic-carriers">
+      <span>{got === 0 ? 'One from each carrier. Add each one below as it arrives.'
+        : got === carriers.length ? 'All on file.' : `${got} of ${carriers.length} on file. Add the rest below as they arrive.`}</span>
+      <span className="tr-lic-carrier-list">
+        {carriers.map(c => (
+          <span key={c.carrier} className={`tr-lic-carrier ${c.number ? 'tr-lic-carrier-on' : ''}`}>
+            {c.number ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null}{c.carrier}{c.number ? <span className="tr-sr-only"> (on file)</span> : null}
+          </span>
+        ))}
+      </span>
+    </span>
+  );
+}
+
 export function LicensingTracker({ user, profile }) {
   const inApp = contractingInApp();
   const [ct, reloadCt] = useMyContracting(user, inApp);
@@ -337,8 +356,10 @@ export function LicensingTracker({ user, profile }) {
       case 'profileSubmitted':
         return st.done.profileSubmitted
           ? <span>{p.profile_submitted_on ? `Submitted ${fmtShortDate(p.profile_submitted_on)}` : 'Done'}</span>
+          : st.ownContracting ? <span>Once you have your NPN, fill out your contracting profile and submit it. Then tap below.</span>
           : <span>Open the contracting link, fill in your profile and submit it.</span>;
       case 'appointed':
+        if (st.carriers) return <CarrierChecklist carriers={st.carriers} />;
         return st.done.appointed ? <span>On file</span>
           : numberDue ? <span>Usually arrives within {WRITING_NUMBER_BUSINESS_DAYS} business days of your profile, so by <strong>{fmtShortDate(numberDue)}</strong>. Add it below when it comes.</span>
           : <span>Arrives within {WRITING_NUMBER_BUSINESS_DAYS} business days of submitting your contracting profile. Add it below.</span>;
@@ -350,7 +371,7 @@ export function LicensingTracker({ user, profile }) {
     if (inApp && (k === 'insuracloud' || k === 'profileSubmitted')) return contractingAction(k, isNext);
     if (st.done[k]) {
       // Only the latest finished step can be undone (to fix a mis-tap).
-      if (derived(k) || k === 'npn' || k === 'appointed' || LICENSING_STEPS.indexOf(step) !== st.nextIndex - 1) return null;
+      if (derived(k) || k === 'npn' || k === 'appointed' || st.steps.indexOf(step) !== st.nextIndex - 1) return null;
       const undo = {
         course: { course_started_on: null },
         courseDone: { course_completed_on: null },
@@ -392,8 +413,9 @@ export function LicensingTracker({ user, profile }) {
       case 'profileSubmitted':
         return <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === k} onClick={() => save(k, { profile_submitted_on: today, contracting_sent_on: p.contracting_sent_on || today })}>I submitted it</button>;
       case 'npn':
-      case 'appointed':
         return <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={scrollToNumbers}>Add it below</button>;
+      case 'appointed':
+        return <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={scrollToNumbers}>{st.carriers ? 'Add them below' : 'Add it below'}</button>;
       default: return null;
     }
   }
@@ -419,7 +441,7 @@ export function LicensingTracker({ user, profile }) {
         </select>
       </label>
       <ol className="tr-lic-steps">
-        {LICENSING_STEPS.map((step, i) => {
+        {st.steps.map((step, i) => {
           const done = st.done[step.key];
           const isNext = !done && i === st.nextIndex;
           return (
@@ -444,44 +466,50 @@ export function LicensingTracker({ user, profile }) {
 }
 
 export function LicensingBody({ user }) {
-  const [savedNpn, setSavedNpn] = useState('');
-  const [savedFgNumber, setSavedFgNumber] = useState('');
-  const [savedLicensedAt, setSavedLicensedAt] = useState(null);
+  // A solar system with its own carriers (Elite Financial Services) gets a
+  // writing number from each instead of the F&G one.
+  const carriers = carriersFor(null);
+  const [saved, setSaved] = useState({ npn: '', fg: '', carriers: {}, licensedAt: null });
   const [npn, setNpn] = useState('');
   const [fgNumber, setFgNumber] = useState('');
+  const [carrierNums, setCarrierNums] = useState({});
   const [editing, setEditing] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const savedProfile = { npn: saved.npn, fg_writing_number: saved.fg, carrier_writing_numbers: saved.carriers, licensed_at: saved.licensedAt };
+  // Locked once everything's in: their NPN and every writing number.
+  const complete = v => !!(v.npn && (carriers ? carriers.every(c => v.carriers[c]) : v.fg));
 
   useEffect(() => {
     const load = () => fetchMyLicensing(user.id).then(data => {
-      const n = data.npn || '', f = data.fg_writing_number || '';
-      setSavedNpn(n); setSavedFgNumber(f); setSavedLicensedAt(data.licensed_at || null);
-      setNpn(n); setFgNumber(f);
-      setEditing(!(n && f)); // only start locked if already fully licensed
+      const next = { npn: data.npn || '', fg: data.fg_writing_number || '', carriers: carrierNumbersOf(data), licensedAt: data.licensed_at || null };
+      setSaved(next);
+      setNpn(next.npn); setFgNumber(next.fg); setCarrierNums(next.carriers);
+      setEditing(!complete(next)); // only start locked if everything's in
       setLoaded(true);
     });
     load();
     // Numbers can also be changed from Your account (tap your name).
     window.addEventListener('paceledger:profile-changed', load);
     return () => window.removeEventListener('paceledger:profile-changed', load);
-  }, [user.id]);
+  }, [user.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function save() {
     setSaving(true); setError('');
-    const res = await saveLicensing(user.id, npn, fgNumber);
+    const res = await saveLicensing(user.id, npn, fgNumber, carriers ? carrierNums : undefined);
     setSaving(false);
     if (!res.ok) { setError(res.error || 'Could not save. Try again.'); return; }
-    setSavedNpn(npn.trim()); setSavedFgNumber(fgNumber.trim());
-    if (npn.trim() && fgNumber.trim() && !savedLicensedAt) setSavedLicensedAt(new Date().toISOString());
-    setEditing(false); // lock once saved — matches what's now actually on file
+    const next = { npn: npn.trim(), fg: fgNumber.trim(), carriers: carriers ? carrierNumbersOf({ carrier_writing_numbers: carrierNums }) : saved.carriers, licensedAt: saved.licensedAt };
+    if (!next.licensedAt && isLicensed({ npn: next.npn, fg_writing_number: next.fg, carrier_writing_numbers: next.carriers })) next.licensedAt = new Date().toISOString();
+    setSaved(next);
+    setEditing(!complete(next)); // lock once everything's saved
     window.dispatchEvent(new Event('paceledger:onboarding-changed'));
   }
   function cancelEdit() {
-    setNpn(savedNpn); setFgNumber(savedFgNumber);
+    setNpn(saved.npn); setFgNumber(saved.fg); setCarrierNums(saved.carriers);
     setError('');
-    setEditing(!(savedNpn && savedFgNumber));
+    setEditing(!complete(saved));
   }
   function startEdit() {
     setError('');
@@ -490,12 +518,39 @@ export function LicensingBody({ user }) {
 
   // Based on what's actually saved, not whatever's currently typed —
   // the badge shouldn't flip on before Save locks it in.
-  const licensed = isLicensed({ npn: savedNpn, fg_writing_number: savedFgNumber });
+  const licensed = isLicensed(savedProfile);
+  const typedLicensed = isLicensed({ npn, fg_writing_number: fgNumber, carrier_writing_numbers: carrierNums });
+  const numberFields = carriers
+    ? carriers.map(c => (
+      <label key={c} className="tr-field">
+        <span>{c} writing number</span>
+        <input value={carrierNums[c] || ''} onChange={e => setCarrierNums(prev => ({ ...prev, [c]: e.target.value }))} placeholder="Add it when it arrives" maxLength={40} autoComplete="off" />
+      </label>
+    ))
+    : [(
+      <label key="fg" className="tr-field">
+        <span>Fidelity &amp; Guaranty (F&amp;G) Writing Number</span>
+        <input value={fgNumber} onChange={e => setFgNumber(e.target.value)} placeholder="Your F&G writing number" />
+      </label>
+    )];
+  const lockedFields = carriers
+    ? carriers.map(c => (
+      <div key={c} className="tr-field">
+        <span>{c} writing number</span>
+        <div className="tr-locked-value">{saved.carriers[c]}</div>
+      </div>
+    ))
+    : [(
+      <div key="fg" className="tr-field">
+        <span>Fidelity &amp; Guaranty (F&amp;G) Writing Number</span>
+        <div className="tr-locked-value">{saved.fg}</div>
+      </div>
+    )];
 
   return (
     <>
       <PageHead title="Licensing" sub="You can start right away, even before you're licensed. Track each step here, and add your numbers once you have them." />
-      {loaded && <LicensingTracker user={user} profile={{ npn: savedNpn, fg_writing_number: savedFgNumber, licensed_at: savedLicensedAt }} />}
+      {loaded && <LicensingTracker user={user} profile={savedProfile} />}
       {!loaded ? <SkeletonCards count={1} /> : (
         <div className="tr-card" id="tr-license-numbers" style={{ marginTop: 14 }}>
           <div className="tr-row-head" style={{ marginBottom: 14 }}>
@@ -509,17 +564,16 @@ export function LicensingBody({ user }) {
                   <span>National Producer Number (NPN)</span>
                   <input value={npn} onChange={e => setNpn(e.target.value)} placeholder="e.g. 1234567" />
                 </label>
-                <label className="tr-field">
-                  <span>Fidelity &amp; Guaranty (F&amp;G) Writing Number</span>
-                  <input value={fgNumber} onChange={e => setFgNumber(e.target.value)} placeholder="Your F&G writing number" />
-                </label>
+                {numberFields}
               </div>
-              {!isLicensed({ npn, fg_writing_number: fgNumber }) && (
-                <p className="tr-note" style={{ marginTop: 4 }}>Both fields need to be filled in to count as licensed.</p>
+              {!typedLicensed && (
+                <p className="tr-note" style={{ marginTop: 4 }}>{carriers
+                  ? 'Your NPN and at least one writing number count you as licensed. Add the rest as they arrive.'
+                  : 'Both fields need to be filled in to count as licensed.'}</p>
               )}
               {error && <div className="tr-error">{error}</div>}
               <div className="tr-form-actions">
-                {savedNpn && savedFgNumber && (
+                {complete(saved) && (
                   <button type="button" className="tr-btn tr-btn-ghost" onClick={cancelEdit}>Cancel</button>
                 )}
                 <button type="button" className="tr-btn tr-btn-brass" onClick={save} disabled={saving}>
@@ -532,12 +586,9 @@ export function LicensingBody({ user }) {
               <div className="tr-form-grid">
                 <div className="tr-field">
                   <span>National Producer Number (NPN)</span>
-                  <div className="tr-locked-value">{savedNpn}</div>
+                  <div className="tr-locked-value">{saved.npn}</div>
                 </div>
-                <div className="tr-field">
-                  <span>Fidelity &amp; Guaranty (F&amp;G) Writing Number</span>
-                  <div className="tr-locked-value">{savedFgNumber}</div>
-                </div>
+                {lockedFields}
               </div>
               <div className="tr-form-actions">
                 <button type="button" className="tr-btn tr-btn-ghost" onClick={startEdit}><Pencil size={14} /> Edit</button>

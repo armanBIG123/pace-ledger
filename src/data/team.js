@@ -18,8 +18,10 @@ import { tidyName } from '../lib/names.js';
 const PEOPLE_COLS = 'id, display_name, email, manager_id, role, hierarchy_tier, hierarchy_tier_changed_at, created_at, npn, fg_writing_number, licensed_at';
 export async function fetchHierarchyPeople() {
   const load = cols => selectAll(o => supabase.from('profiles').select(cols, o).order('display_name').order('id'));
-  let { data, error } = await load(`${PEOPLE_COLS}, solar_system_id`);
-  // Before migration-solar-systems.sql there's no solar_system_id.
+  let { data, error } = await load(`${PEOPLE_COLS}, solar_system_id, carrier_writing_numbers`);
+  // Before the carrier writing numbers (20261204170000) and solar systems
+  // migrations, those columns aren't there yet.
+  if (error && error.code === '42703') ({ data, error } = await load(`${PEOPLE_COLS}, solar_system_id`));
   if (error && error.code === '42703') ({ data, error } = await load(PEOPLE_COLS));
   if (error) { console.error(error); return []; }
   return data;
@@ -144,7 +146,8 @@ export async function fetchOrgDirectory() {
 // progress tracking; Incentives is still a placeholder
 // ---------------------------------------------------------------------
 export async function fetchMyLicensing(userId) {
-  const { data, error } = await supabase.from('profiles').select('npn, fg_writing_number, hierarchy_tier_changed_at, licensed_at').eq('id', userId).single();
+  // Every column: carrier_writing_numbers rides along once the database has it.
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
   if (error) { console.error(error); return { npn: '', fg_writing_number: '' }; }
   return data;
 }
@@ -172,10 +175,18 @@ export async function updateMyProfile({ displayName, npn, fgWritingNumber }) {
   return { ok: true, profile: data || {} };
 }
 
-export async function saveLicensing(userId, npn, fgWritingNumber) {
+// Your NPN and writing number(s), from Growth → Licensing (or Contracting).
+// carrierNumbers: { carrier: number } for a solar system with its own
+// carriers (Elite Financial Services); leave it out otherwise.
+export async function saveLicensing(userId, npn, fgWritingNumber, carrierNumbers) {
   clearSharedPeople();
-  const { error } = await supabase.from('profiles').update({ npn: npn.trim() || null, fg_writing_number: fgWritingNumber.trim() || null }).eq('id', userId);
-  return error ? { ok: false, error: error.message } : { ok: true };
+  const patch = { npn: npn.trim() || null, fg_writing_number: fgWritingNumber.trim() || null };
+  if (carrierNumbers) {
+    patch.carrier_writing_numbers = Object.fromEntries(Object.entries(carrierNumbers).map(([k, v]) => [k, String(v || '').trim()]).filter(([, v]) => v));
+  }
+  const { error } = await supabase.from('profiles').update(patch).eq('id', userId);
+  if (error) return { ok: false, error: /carrier_number_too_long/.test(error.message || '') ? 'A writing number is too long (40 characters at most).' : 'Could not save. Try again.' };
+  return { ok: true };
 }
 
 // ---------------------------------------------------------------------

@@ -1,6 +1,6 @@
 // Recruits board: where each new person is on the path from invite to
 // first sale, and what they (or their leader) need to do next.
-import { addBusinessDays, contractingInApp, daysBetween, licensingStatus, WRITING_NUMBER_BUSINESS_DAYS } from '../licensing.js';
+import { addBusinessDays, contractsInApp, daysBetween, licensingStatus, WRITING_NUMBER_BUSINESS_DAYS } from '../licensing.js';
 import { tierAtLeast } from '../hierarchy.js';
 
 export const RECRUIT_STAGES = [
@@ -81,21 +81,28 @@ export function buildRecruitBoard({ members, progress, invites = [], sales = new
     }
 
     if (st.done.npn) {
-      if (!st.done.insuracloud) {
-        rows.push(contractingInApp()
+      const inApp = contractsInApp(person);
+      if (!st.ownContracting && !st.done.insuracloud) {
+        rows.push(inApp
           ? { ...base, stage: 'contracting', step: 'agreement', detail: 'Has their NPN. Next they sign their producer agreement in PaceLedger (Growth → Licensing).', days: pr && pr.updated_at ? daysBetween(pr.updated_at, `${today}T12:00:00`) : null, flag: 'action', flagText: 'Have them sign' }
           : { ...base, stage: 'contracting', step: 'send', detail: 'Has their NPN. Send them the contracting link, then mark it sent.', days: pr && pr.updated_at ? daysBetween(pr.updated_at, `${today}T12:00:00`) : null, flag: 'action', flagText: 'Send contracting link' });
       } else if (!st.done.profileSubmitted) {
         const days = pr && pr.contracting_sent_on ? daysBetween(`${pr.contracting_sent_on}T12:00:00`, `${today}T12:00:00`) : null;
         const late = days != null && days >= PROFILE_NUDGE_DAYS;
-        rows.push({ ...base, stage: 'contracting', step: contractingInApp() ? 'info' : 'profile', detail: contractingInApp()
+        rows.push({ ...base, stage: 'contracting', step: inApp ? 'info' : 'profile', detail: inApp
           ? `Agreement countersigned${pr && pr.contracting_sent_on ? ` ${fmt(pr.contracting_sent_on)}` : ''}. Waiting on them to send their contracting info.`
+          : st.ownContracting ? 'Has their NPN. Waiting on them to submit their contracting profile.'
           : `Contracting link sent${pr && pr.contracting_sent_on ? ` ${fmt(pr.contracting_sent_on)}` : ''}. Waiting on them to submit their profile.`, days, flag: late ? 'stuck' : null, flagText: late ? 'Nudge them' : '' });
+      } else if (st.carriers) {
+        // Their own carriers: no set timing, so nothing is ever "late".
+        const sub = pr && pr.profile_submitted_on;
+        const got = st.carriers.filter(c => c.number).length;
+        rows.push({ ...base, stage: 'contracting', step: 'number', due: null, detail: `${sub ? `Profile submitted ${fmt(sub)}. ` : ''}Carrier writing numbers: ${got} of ${st.carriers.length} in.`, days: sub ? daysBetween(`${sub}T12:00:00`, `${today}T12:00:00`) : null, flag: null, flagText: '' });
       } else {
         const sub = pr.profile_submitted_on;
         const due = addBusinessDays(sub, WRITING_NUMBER_BUSINESS_DAYS);
         const late = today > due;
-        rows.push({ ...base, stage: 'contracting', step: 'number', due, detail: `${contractingInApp() ? 'Contracting info sent' : 'Profile submitted'} ${fmt(sub)}. F&G writing number ${late ? `was due ${fmt(due)}` : `due by ${fmt(due)}`}.`, days: daysBetween(`${sub}T12:00:00`, `${today}T12:00:00`), flag: late ? 'late' : null, flagText: late ? 'Writing number late' : '' });
+        rows.push({ ...base, stage: 'contracting', step: 'number', due, detail: `${inApp ? 'Contracting info sent' : 'Profile submitted'} ${fmt(sub)}. F&G writing number ${late ? `was due ${fmt(due)}` : `due by ${fmt(due)}`}.`, days: daysBetween(`${sub}T12:00:00`, `${today}T12:00:00`), flag: late ? 'late' : null, flagText: late ? 'Writing number late' : '' });
       }
       return;
     }

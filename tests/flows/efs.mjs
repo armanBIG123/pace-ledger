@@ -1,8 +1,10 @@
 // Elite Financial Services: a third solar system. Its people start without
 // activity tools (Contracting, Resources and Chat), see their own
-// organization's name, and get their manager's contracting link instead of
-// BIG's producer agreement. Super admins get a tab for it in Manage Team and
-// can move people there.
+// organization's name, and contract on their own: no contracting link and
+// no BIG producer agreement, straight to submitting their contracting
+// profile, then a writing number from each of EFS's carriers. Super admins
+// get a tab for it in Manage Team, see EFS's path in Profiles, and can move
+// people there.
 // Usage: node tests/flows/efs.mjs (after tests/tools/build-app.mjs; npm test runs it all)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,19 +25,26 @@ const base = () => ({
   solar_systems: [
     { id: 's-big', short_name: 'BIG', name: 'Big Insurance Network', email_name: 'Big Insurance Network', activity_tools_default: true, contracting: true },
     { id: 's-bhb', short_name: 'BHB', name: 'Big Huge Business', email_name: 'Big Huge Business', activity_tools_default: false, contracting: true },
-    { id: 's-efs', short_name: 'EFS', name: 'Elite Financial Services', email_name: 'Elite Financial Services', activity_tools_default: false, contracting: false },
+    { id: 's-efs', short_name: 'EFS', name: 'Elite Financial Services', email_name: 'Elite Financial Services', activity_tools_default: false, contracting: false,
+      writing_carriers: ['Newbridge Term', 'Newbridge Final Expense', 'AFLAC', 'CICA', 'AMAM'] },
   ],
   profiles: [
     { id: MORGAN.id, display_name: 'Morgan Lee', role: 'super_admin', solar_system_id: 's-big', created_at: '2025-06-01T00:00:00Z', hierarchy_tier: 'EVC', activity_tools: null },
     { id: JORDAN.id, display_name: 'Jordan Ellis', role: 'advisor', solar_system_id: 's-big', manager_id: MORGAN.id, created_at: '2026-06-20T00:00:00Z', hierarchy_tier: 'SA', activity_tools: null },
     { id: LEE.id, display_name: 'Lee Tran', role: 'advisor', solar_system_id: 's-bhb', manager_id: null, created_at: '2026-11-02T00:00:00Z', hierarchy_tier: 'UA', activity_tools: null, npn: '12345678' },
     { id: ERIN.id, display_name: 'Erin Shaw', role: 'super_manager', solar_system_id: 's-efs', manager_id: null, created_at: '2026-11-24T00:00:00Z', hierarchy_tier: 'FD', activity_tools: null },
-    { id: ELLIS.id, display_name: 'Ellis Vaughn', role: 'advisor', solar_system_id: 's-efs', manager_id: ERIN.id, created_at: '2026-11-24T00:00:00Z', hierarchy_tier: 'UA', activity_tools: null, npn: '87654321' },
+    { id: ELLIS.id, display_name: 'Ellis Vaughn', role: 'advisor', solar_system_id: 's-efs', manager_id: ERIN.id, created_at: '2026-11-24T00:00:00Z', hierarchy_tier: 'UA', activity_tools: null, npn: '87654321', carrier_writing_numbers: {} },
   ],
   contracting_settings: [{ id: true, enabled: true, paused: false, agreement_version: 'BIG-IAA-2026.1', docuseal_template_id: 12345 }],
   org_directory: [], audit_log: [], person_contacts: [], documents: [], important_links: [], announcements: [], challenges: [],
+  licensing_progress: [], person_flags: [], entity_profiles: [], entity_checks: [],
 });
 const SETUP = `window.__PL_SETUP = function (PL) {
+  PL.rpc.admin_update_licensing = a => {
+    const p = PL.db.profiles.find(x => x.id === a.p_user);
+    if (a.p_data.carrier_writing_numbers) p.carrier_writing_numbers = Object.fromEntries(Object.entries(a.p_data.carrier_writing_numbers).filter(([, v]) => v));
+    return { progress: PL.db.licensing_progress.find(r => r.user_id === a.p_user) || null, npn: p.npn, fg_writing_number: p.fg_writing_number || null, carrier_writing_numbers: p.carrier_writing_numbers, licensed_at: p.licensed_at || null };
+  };
   PL.rpc.move_to_solar_system = a => { PL.moved = a; const p = PL.db.profiles.find(x => x.id === a.p_person); p.solar_system_id = a.p_system; p.manager_id = null; return null; };
   PL.rpc.challenge_board = () => [];
 };`;
@@ -43,15 +52,53 @@ const open = (who, db = base(), opts = {}) => openApp(url, { user: who, db, fact
 const text = async (page, sel) => (await page.locator(sel).first().innerText()).replace(/\s+/g, ' ');
 
 try {
-  // ---- 1. Someone in EFS: Contracting, Resources and Chat; their manager's link, not BIG's agreement ----
+  // ---- 1. Someone in EFS: Contracting, Resources and Chat; their own contracting and carriers ----
   let page = await open(ELLIS);
   await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
+  await page.locator('.tr-lic-steps').waitFor({ timeout: 10000 });
   const nav = await text(page, 'header');
   ok(/Contracting/.test(nav) && /Resources/.test(nav) && !/\bToday\b|\bClients\b|\bGrowth\b/.test(nav), 'activity tools off: Contracting and Resources');
-  const body = await text(page, '.tr-my-contracting');
+  let body = await text(page, '.tr-my-contracting');
   ok(/Your licensing and contracting steps, in one place\./.test(body), 'Contracting: their licensing and contracting steps');
-  ok(/Get your contracting link from your manager/.test(body) && !/producer agreement/i.test(body), "their manager's contracting link, not BIG's producer agreement: " + body.slice(0, 200));
+  ok(!/contracting link/i.test(body) && !/producer agreement/i.test(body), 'no contracting link step, no BIG producer agreement');
+  const titles = (await page.locator('.tr-lic-title').allInnerTexts()).map(t => t.replace(/\s*\(done\)$/, ''));
+  ok(titles.length === 7 && titles[5] === 'Submit your contracting profile' && titles[6] === 'Get your carrier writing numbers', 'seven steps: after the NPN, straight to the contracting profile, then carrier writing numbers: ' + titles.join(' | '));
+  ok(/5 of 7/.test(await text(page, '.tr-lic-count')), '5 of 7 done (they have their NPN)');
+  const step6 = await text(page, '.tr-lic-step:nth-child(6)');
+  ok(/fill out your contracting profile and submit it/.test(step6) && await page.locator('.tr-lic-step:nth-child(6)').getByRole('button', { name: 'I submitted it' }).count() === 1, 'step 6: submit the profile, then tap I submitted it');
+  const chips = await page.locator('.tr-lic-carrier').allInnerTexts();
+  ok(chips.join('|') === 'Newbridge Term|Newbridge Final Expense|AFLAC|CICA|AMAM', 'step 7 lists the carriers: ' + chips.join(', '));
   await shot(page, `${SHOTS}/01-efs-contracting.png`);
+  await page.locator('.tr-lic-step:nth-child(6)').getByRole('button', { name: 'I submitted it' }).click();
+  await page.waitForTimeout(600);
+  ok(/6 of 7/.test(await text(page, '.tr-lic-count')) && !!(await page.evaluate(id => (window.__PL.db.licensing_progress.find(r => r.user_id === id) || {}).profile_submitted_on, ELLIS.id)), 'submitted: 6 of 7');
+  ok(/One from each carrier\. Add each one below as it arrives\./.test(await text(page, '.tr-lic-step:nth-child(7)')) && await page.getByRole('button', { name: 'Add them below' }).count() === 1, 'now on the writing numbers');
+  // The numbers card: one per carrier, no F&G
+  const card = page.locator('#tr-license-numbers');
+  const labels = (await card.locator('.tr-field > span').allInnerTexts()).join('|');
+  ok(labels === 'National Producer Number (NPN)|Newbridge Term writing number|Newbridge Final Expense writing number|AFLAC writing number|CICA writing number|AMAM writing number', 'a field per carrier: ' + labels);
+  ok(!/F&G|Fidelity/.test(await text(page, '#tr-license-numbers')), 'no F&G field');
+  await card.getByLabel('Newbridge Term writing number').fill(' NBT-1001 ');
+  await card.getByLabel('AFLAC writing number').fill('AF7788');
+  await card.getByRole('button', { name: 'Save' }).click();
+  await page.waitForTimeout(800);
+  const saved = await page.evaluate(id => window.__PL.db.profiles.find(p => p.id === id).carrier_writing_numbers, ELLIS.id);
+  ok(JSON.stringify(saved) === JSON.stringify({ 'Newbridge Term': 'NBT-1001', AFLAC: 'AF7788' }), 'saved, trimmed, blanks left out: ' + JSON.stringify(saved));
+  body = await text(page, '.tr-my-contracting');
+  ok(/7 of 7/.test(await text(page, '.tr-lic-count')) && /You're licensed and appointed\./.test(body) && /✓ Licensed/.test(body), 'one writing number: licensed and appointed, 7 of 7');
+  ok(/2 of 5 on file\. Add the rest below as they arrive\./.test(await text(page, '.tr-lic-step:nth-child(7)')), 'step 7: 2 of 5 on file');
+  ok((await page.locator('.tr-lic-carrier-on').allInnerTexts()).map(t => t.replace(/\s*\(on file\)$/, '')).join('|') === 'Newbridge Term|AFLAC', 'those two ticked');
+  ok(await card.getByLabel('CICA writing number').count() === 1, 'the rest stay open to add');
+  await shot(page, `${SHOTS}/01b-efs-numbers.png`);
+  // Your account: points to Contracting instead of an F&G field
+  await page.locator('.tr-header-account').click();
+  await page.locator('#tr-acct-menu').getByRole('menuitem', { name: 'My profile' }).click();
+  await page.waitForTimeout(500);
+  await page.locator('.tr-profile-form').waitFor();
+  const acct = await text(page, '.tr-profile-form');
+  ok(!/F&G writing number/.test(acct) && /One from each of your carriers\. Add them on your Contracting tab\./.test(acct), 'Your account: no F&G field; writing numbers are on Contracting');
+  await page.getByRole('button', { name: 'Close' }).first().click();
+  await page.locator('.tr-modal-backdrop').waitFor({ state: 'detached' });
   await page.getByRole('button', { name: /Chat|Messages/ }).first().click();
   await page.getByText('Chat rules').first().waitFor({ timeout: 10000 });
   ok(/Chat is for everyone at Elite Financial Services\./.test(await text(page, '.tr-chat-rules')), 'Chat rules name their organization');
@@ -89,6 +136,32 @@ try {
   await page.getByRole('button', { name: 'Move to EFS' }).click();
   await page.waitForFunction(() => window.__PL.moved);
   ok(await page.evaluate(() => window.__PL.moved.p_system) === 's-efs', 'Jordan moves to Elite Financial Services');
+  await page.close();
+
+  // ---- 2b. Profiles: EFS people's own path; BIG's unchanged ----
+  const prof = base();
+  prof.profiles.find(p => p.id === ELLIS.id).carrier_writing_numbers = { 'Newbridge Term': 'NBT-1001' };
+  prof.profiles.push({ id: 'e3e3e3e3-e3e3-e3e3-e3e3-e3e3e3e3e3e3', display_name: 'Emery Cole', role: 'advisor', solar_system_id: 's-efs', manager_id: ERIN.id, created_at: '2026-11-25T00:00:00Z', hierarchy_tier: 'UA', activity_tools: null, npn: '55555555', carrier_writing_numbers: {} });
+  prof.licensing_progress = [{ user_id: 'e3e3e3e3-e3e3-e3e3-e3e3-e3e3e3e3e3e3', profile_submitted_on: '2026-12-01' }];
+  page = await open(MORGAN, prof, { path: '/team/profiles' });
+  await page.locator('.tr-pf-row', { hasText: 'Emery Cole' }).first().waitFor({ timeout: 15000 });
+  const emery = await text(page, '.tr-pf-row:has-text("Emery Cole")');
+  ok(/6 of 7/.test(emery) && /Get the carrier writing numbers/.test(emery) && /Profile submitted Dec 1 · 0 of 5 numbers in/.test(emery), 'Profiles row: 6 of 7, now on carrier writing numbers: ' + emery);
+  const jordanRow = await text(page, '.tr-pf-row:has-text("Jordan Ellis")');
+  ok(/of 8/.test(jordanRow), 'BIG people keep their 8 steps: ' + jordanRow);
+  await page.locator('.tr-pf-row', { hasText: 'Ellis Vaughn' }).first().click();
+  await page.locator('.tr-pf-detail').waitFor();
+  const detail = await text(page, '.tr-pf-detail');
+  ok(/All 7 steps done/.test(detail) && !/contracting link/i.test(detail) && /Newbridge Term writing # NBT-1001/.test(detail) && /AMAM writing # Not added yet/.test(detail) && !/F&G writing #/.test(detail), 'Ellis: all 7 done, a writing # per carrier: ' + detail.slice(0, 400));
+  await page.getByRole('button', { name: 'Edit steps' }).click();
+  const editLabels = (await page.locator('.tr-pf-editsteps .tr-field > span').allInnerTexts()).join('|');
+  ok(!/Contracting link sent|F&G/.test(editLabels) && /CICA writing number/.test(editLabels), 'Edit steps: no link date, no F&G, a field per carrier');
+  await page.locator('.tr-pf-editsteps').getByLabel('CICA writing number').fill('CI-42');
+  await page.getByRole('button', { name: 'Save steps' }).click();
+  await page.waitForTimeout(600);
+  const call = await page.evaluate(() => window.__PL.calls.filter(c => c.rpc === 'admin_update_licensing').pop());
+  ok(call && JSON.stringify(call.args.p_data) === JSON.stringify({ carrier_writing_numbers: { 'Newbridge Term': 'NBT-1001', CICA: 'CI-42' } }), 'saves the whole set of carrier numbers: ' + JSON.stringify(call && call.args.p_data));
+  await shot(page, `${SHOTS}/02b-profiles-efs.png`);
   await page.close();
 
   // ---- 3. With activity tools on, EFS's own name on a challenge (not BIG's logo) ----

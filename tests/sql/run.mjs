@@ -16,6 +16,10 @@ const SUITES = {
   'activity-tools': { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'),
     M('supabase/migrations/20261118200000_activity_tools.sql'), M('supabase/migrations/20261118200000_activity_tools.sql')], test: S('activity-tools.sql') },
   // The Elite Financial Services migration runs twice: it must be safe to run again.
+  // The carrier writing numbers migration runs twice: it must be safe to run again.
+  carriers: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
+    M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/carriers-extra.sql'),
+    M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql')], test: S('carriers.sql') },
   efs: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), M('supabase/migrations/20261124170000_elite_financial_services.sql')], test: S('efs.sql') },
   // The push notifications migration runs twice: it must be safe to run again.
