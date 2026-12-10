@@ -12,7 +12,7 @@ import { phoneDigits } from '../lib/personEdits.js';
 import { avatarUrl, removeAllMyAvatarFiles } from '../data/avatars.js';
 import { InviteShare } from './invites.jsx';
 import { ProfilePhoto } from './profilePhoto.jsx';
-import { hasActivityTools, isGalaxyAdmin, roleLabel } from '../lib/roles.js';
+import { hasTool, isGalaxyAdmin, roleLabel } from '../lib/roles.js';
 import { askConfirm } from './confirm.jsx';
 import { ConnectionsSheet, presentsForTeam } from './connections.jsx';
 import { NotificationsSheet } from './notifications.jsx';
@@ -153,9 +153,9 @@ function AccountMenu({ user, onProfile, onConnections, onNotifications }) {
           </div>
           {item('My profile', UserRound, onProfile)}
           {item('Notifications', Bell, onNotifications)}
-          {hasActivityTools(user) ? item('Calendar & Zoom', CalendarDays, onConnections) : null}
-          {hasActivityTools(user) && presentsForTeam(user) ? item('Schedule availability', CalendarClock, () => window.dispatchEvent(new Event('paceledger:edit-presenting-hours'))) : null}
-          {hasActivityTools(user) && !isNativeApp() ? item('Office TV', Tv, () => window.location.assign('/tv')) : null}
+          {hasTool(user, 'calendar') ? item('Calendar & Zoom', CalendarDays, onConnections) : null}
+          {hasTool(user, 'calendar') && presentsForTeam(user) ? item('Schedule availability', CalendarClock, () => window.dispatchEvent(new Event('paceledger:edit-presenting-hours'))) : null}
+          {hasTool(user, 'today') && !isNativeApp() ? item('Office TV', Tv, () => window.location.assign('/tv')) : null}
           <a role="menuitem" className="tr-acct-item" ref={el => items.current.push(el)} href={`${PUBLIC_SITE_URL}/support.html`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             <LifeBuoy size={16} aria-hidden="true" /><span>Help &amp; support</span>
           </a>
@@ -419,8 +419,8 @@ export function AccountSheet({ user, focusName = false, onClose, onConnections =
           <a href={`${PUBLIC_SITE_URL}/terms-of-service.html`} target="_blank" rel="noopener noreferrer">Terms of service</a>
           <a href={`${PUBLIC_SITE_URL}/support.html`} target="_blank" rel="noopener noreferrer">Support</a>
         </div>
-        {hasActivityTools(user) ? <OnboardingToggle user={user} /> : null}
-        {!hasActivityTools(user) ? null : onConnections ? (
+        {hasTool(user, 'today') ? <OnboardingToggle user={user} /> : null}
+        {!hasTool(user, 'calendar') ? null : onConnections ? (
           <div className="tr-account-toggle">
             <div>
               <div className="tr-account-toggle-title">Calendar &amp; Zoom</div>

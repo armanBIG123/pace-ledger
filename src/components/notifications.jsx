@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Bell, BellOff, Globe, Smartphone, X } from 'lucide-react';
 import { enablePush, fetchPushSettings, onPushTapped, PUSH_DISMISS_KEY, PUSH_KINDS, pushPermission, removePushDevice, savePushPref, sendTestPush, syncPush } from '../push.js';
 import { isAndroidApp, isNativeApp, reminderPermission } from '../native.js';
-import { hasActivityTools, isAdmin } from '../lib/roles.js';
+import { hasTool, isAdmin } from '../lib/roles.js';
 import { seesTeam } from '../data/team.js';
 import { Modal } from './ui.jsx';
 
@@ -23,7 +23,8 @@ export function usePush(user) {
   }, [user.id]);
 }
 
-const kindsFor = user => PUSH_KINDS.filter(k => (!k.activity || hasActivityTools(user)) && (!k.leaders || seesTeam(user) || isAdmin(user)));
+// Team wins, high-fives, challenges and badges show on Today.
+const kindsFor = user => PUSH_KINDS.filter(k => (!k.activity || hasTool(user, 'today')) && (!k.leaders || seesTeam(user) || isAdmin(user)));
 
 function blockedHelp() {
   if (isNativeApp()) return isAndroidApp()

@@ -8,7 +8,7 @@ import { AndroidBackLeavesApp } from './components/navigation.jsx';
 import { lazyScreen, ScreenBoundary } from './components/lazyScreen.jsx';
 import { AuthScreen, ResetPasswordScreen } from './screens/Auth.jsx';
 import { AdminView, AdvisorView, LimitedView, ManagerView } from './views/RoleViews.jsx';
-import { activityToolsOn, isAdmin } from './lib/roles.js';
+import { ACTIVITY_TOOLS, isAdmin, toolsFor } from './lib/roles.js';
 import { fetchSolarSystems } from './data/solarSystems.js';
 import { fetchContractingSettings } from './data/contracting.js';
 import { setContractingInApp, setLicensingSystems } from './licensing.js';
@@ -217,11 +217,13 @@ function AccountApp() {
     solarSystemId: profile.solar_system_id || null, solarSystemName: (home && home.name) || '',
     writerSystemShort: (home || {}).short_name || '',
     solarSystems: systems,
-    // Activity tools on or off (Manage Team); off: Contracting, Resources and Chat.
-    activityTools: activityToolsOn(profile, home),
+    // Each tool on or off (Manage Team): { today, clients, calendar, growth, team, quoter }.
+    tools: toolsFor(profile, home),
   };
+  // None of the five activity tools: Contracting, Resources and Chat (and the Quoter, if it's on).
+  const activity = ACTIVITY_TOOLS.some(k => user.tools[k]);
   // The office TV: the live board, full screen, without the app around it.
-  if (window.location.pathname.replace(/\/+$/, '') === '/tv' && user.activityTools) {
+  if (window.location.pathname.replace(/\/+$/, '') === '/tv' && user.tools.today) {
     return (
       <ScreenBoundary wrap={Shell}>
         <Suspense fallback={<Shell><Spinner label="Loading the board…" /></Shell>}><TvScreen user={user} /></Suspense>
@@ -231,8 +233,8 @@ function AccountApp() {
   return (
     <>
       <ConnectionBanner banner={connectionBanner} onDismiss={() => setConnectionBanner(null)} />
-      {!user.activityTools ? <LimitedView user={user} />
-        : isAdmin(user) ? <AdminView user={user} /> : seesTeam(user) ? <ManagerView user={user} /> : <AdvisorView user={user} />}
+      {!activity ? <LimitedView user={user} />
+        : isAdmin(user) ? <AdminView user={user} /> : seesTeam(user) && user.tools.team ? <ManagerView user={user} /> : <AdvisorView user={user} />}
     </>
   );
 }

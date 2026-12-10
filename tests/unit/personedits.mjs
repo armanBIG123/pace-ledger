@@ -1,6 +1,6 @@
 import { phoneDigits, personChanges, needsReason, changesPayload, auditAction } from '../../src/lib/personEdits.js';
 import { personMatches } from '../../src/components/peopleList.jsx';
-import { activityToolsOn } from '../../src/lib/roles.js';
+import { activityToolsOn, toolOn, toolsFor, toolsOffered } from '../../src/lib/roles.js';
 let fails = 0;
 const ok = (c, m) => { if (c) console.log('ok', m); else { fails++; console.log('FAIL', m); } };
 ok(phoneDigits('(214) 555-0187') === '2145550187', 'formats to digits');
@@ -38,9 +38,20 @@ ok(activityToolsOn({ role: 'advisor', activity_tools: true }, BHB) === true, 'BH
 ok(activityToolsOn({ role: 'advisor', activity_tools: null }, BIG) === true && activityToolsOn({ role: 'advisor', activity_tools: false }, BIG) === false, 'BIG: on unless turned off');
 ok(activityToolsOn({ role: 'super_admin', activity_tools: false }, BHB) === true, 'super admins always have them');
 ok(activityToolsOn({ role: 'advisor' }, {}) === true && activityToolsOn({ role: 'advisor' }, null) === true, 'before the database update: on');
-ch = personChanges({ ...before, activity_tools: false }, { ...before, activity_tools: true }, nameOf);
-ok(ch.length === 1 && ch[0].label === 'Activity tools' && ch[0].from === 'Off' && ch[0].to === 'On' && !needsReason(ch), 'activity tools: Off → On, no reason needed');
-ok(JSON.stringify(changesPayload(ch, { ...before, activity_tools: true })) === '{"activity_tools":true}', 'payload: activity_tools true');
-ok(personChanges(before, { ...before, activity_tools: true }, nameOf).length === 0, 'no switch shown (super admin): never a change');
+// one switch per tool (tool_switches migration): their own, then the solar system's
+const EFS = { quoter: true, tool_defaults: { today: false, clients: false, calendar: false, growth: false, team: false } };
+const BIG2 = { quoter: false, tool_defaults: { today: true, clients: true, calendar: true, growth: true, team: true } };
+ok(toolOn({ role: 'advisor', tools: {} }, EFS, 'quoter') === true && toolOn({ role: 'advisor', tools: {} }, EFS, 'clients') === false, 'EFS: the Quoter on, Clients off');
+ok(toolOn({ role: 'advisor', tools: { quoter: false, clients: true } }, EFS, 'quoter') === false && toolOn({ role: 'advisor', tools: { clients: true } }, EFS, 'clients') === true, 'their own setting wins');
+ok(toolOn({ role: 'advisor', tools: { quoter: true } }, BIG2, 'quoter') === false, 'no Quoter where it is not offered, even if set');
+ok(toolOn({ role: 'super_admin', tools: { today: false } }, BIG2, 'quoter') === true && toolOn({ role: 'super_admin', tools: { today: false } }, BIG2, 'today') === true, 'super admins: everything');
+ok(toolOn({ role: 'advisor', activity_tools: false, tools: { clients: true } }, BIG2, 'clients') === true && toolOn({ role: 'advisor', activity_tools: false, tools: {} }, BIG2, 'today') === false, 'the old switch still counts under the new ones');
+ok(JSON.stringify(toolsFor({ role: 'advisor', tools: {} }, BIG2)) === '{"today":true,"clients":true,"calendar":true,"growth":true,"team":true,"quoter":false}', 'toolsFor: all six');
+ok(toolsOffered(EFS).length === 6 && toolsOffered(BIG2).length === 5, 'the Quoter switch only shows in EFS');
+const tb = { ...before, tools: { today: false, clients: false, quoter: true } };
+ch = personChanges(tb, { ...tb, tools: { today: false, clients: true, quoter: false } }, nameOf);
+ok(ch.length === 2 && ch[0].label === 'Clients' && ch[0].from === 'Off' && ch[0].to === 'On' && ch[1].label === 'Quoter' && ch[1].to === 'Off' && !needsReason(ch), 'tools: Clients Off → On, Quoter On → Off, no reason needed');
+ok(JSON.stringify(changesPayload(ch, { ...tb, tools: { today: false, clients: true, quoter: false } })) === '{"tools":{"clients":true,"quoter":false}}', 'payload: just the tools that changed');
+ok(personChanges(before, { ...before, tools: { today: true } }, nameOf).length === 0, 'no switches shown (super admin): never a change');
 console.log(fails ? `${fails} FAILED` : 'ALL PERSON EDIT UNIT TESTS PASSED');
 process.exit(fails ? 1 : 0);

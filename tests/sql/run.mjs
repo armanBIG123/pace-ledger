@@ -22,6 +22,14 @@ const SUITES = {
     M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql')], test: S('carriers.sql') },
   efs: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), M('supabase/migrations/20261124170000_elite_financial_services.sql')], test: S('efs.sql') },
+  // The tool switches migration runs twice: it must be safe to run again.
+  tools: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
+    M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/tools-before.sql'),
+    M('supabase/migrations/20261210170000_tool_switches.sql'), M('supabase/migrations/20261210170000_tool_switches.sql')], test: S('tools.sql') },
+  // The Quoter migration runs twice: it must be safe to run again.
+  quoter: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
+    M('supabase/migrations/20261124170000_elite_financial_services.sql'), M('supabase/migrations/20261210170000_tool_switches.sql'),
+    M('supabase/migrations/20261210180000_quoter.sql'), M('supabase/migrations/20261210180000_quoter.sql')], test: S('quoter.sql') },
   // The push notifications migration runs twice: it must be safe to run again.
   push: { setup: [S('stubs/base.sql'), S('stubs/challenges-extra.sql'), M('migration-manage-team-edits.sql'),
     M('supabase/migrations/20261118200000_activity_tools.sql'), M('supabase/migrations/20261119160000_challenges.sql'), S('stubs/push-extra.sql'),
