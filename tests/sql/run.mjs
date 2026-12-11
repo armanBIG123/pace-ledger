@@ -26,6 +26,11 @@ const SUITES = {
   tools: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/tools-before.sql'),
     M('supabase/migrations/20261210170000_tool_switches.sql'), M('supabase/migrations/20261210170000_tool_switches.sql')], test: S('tools.sql') },
+  // The Fides migration runs twice: it must be safe to run again.
+  fides: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
+    M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/carriers-extra.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'),
+    M('supabase/migrations/20261210170000_tool_switches.sql'), M('supabase/migrations/20261211170000_fides_insurance_group.sql'),
+    M('supabase/migrations/20261211170000_fides_insurance_group.sql')], test: S('fides.sql') },
   // The Quoter migration runs twice: it must be safe to run again.
   quoter: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), M('supabase/migrations/20261210170000_tool_switches.sql'),
