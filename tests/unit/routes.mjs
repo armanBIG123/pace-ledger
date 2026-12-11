@@ -11,8 +11,9 @@ ok(pathFor({ group: 'team', tab: 'teamhome' }) === '/team', 'Team Overview is /t
 ok(pathFor({ group: 'team', tab: 'users' }) === '/team/manage', 'Manage Team is /team/manage');
 ok(pathFor({ group: 'team', tab: 'chat' }) === '/chat' && pathFor({ group: 'mine', tab: 'chat' }) === '/chat', 'Chat is /chat from either side');
 ok(pathFor({ group: 'team', tab: 'nope' }) === null, 'an unknown screen has no address');
+ok(pathFor({ group: 'mine', tab: 'quoter' }) === '/quoter', 'the Quoter is /quoter');
 // And back
-for (const p of ['/today', '/clients', '/clients/booked', '/clients/won', '/calendar', '/growth', '/growth/pay', '/resources', '/team', '/team/prospecting', '/team/pace', '/team/production', '/team/org', '/team/profiles', '/team/forms', '/team/manage']) {
+for (const p of ['/today', '/clients', '/clients/booked', '/clients/won', '/calendar', '/growth', '/growth/pay', '/resources', '/contracting', '/quoter', '/team', '/team/prospecting', '/team/pace', '/team/production', '/team/org', '/team/profiles', '/team/forms', '/team/manage']) {
   const r = routeFor(p);
   ok(r && pathFor(r) === p, `${p} round-trips`);
 }

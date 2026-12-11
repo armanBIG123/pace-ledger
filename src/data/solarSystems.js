@@ -7,7 +7,7 @@ const missing = error => !!error && (error.code === '42P01' || error.code === 'P
 
 // [{ id, short_name, name }], or [] before the database update.
 export async function fetchSolarSystems() {
-  // Every column: activity_tools_default rides along once the database has it.
+  // Every column: tool_defaults and quoter ride along once the database has them.
   const { data, error } = await supabase.from('solar_systems').select('*').order('created_at');
   if (error) { if (!missing(error)) console.error(error); return []; }
   return data || [];
@@ -33,4 +33,16 @@ export async function moveToSystem(personId, systemId) {
   // Before migration-solar-system-tabs.sql.
   const res = await supabase.from('profiles').update({ solar_system_id: systemId, manager_id: null }).eq('id', personId);
   return res.error ? res.error.message : null;
+}
+
+// A solar system's tools, for everyone in it without their own setting
+// (super admins, Manage Team). tools: { tool: true | false }.
+// { ok, toolDefaults } or { ok: false, error }.
+export async function setSystemTools(systemId, tools) {
+  const { data, error } = await supabase.rpc('pl_set_system_tools', { p_system: systemId, p_tools: tools });
+  if (!error) return { ok: true, toolDefaults: (data && data.tool_defaults) || {} };
+  if (missing(error)) return { ok: false, error: 'This needs the latest database update. Ask Claude to check the migrations ran.' };
+  if (/not_allowed/.test(error.message || '')) return { ok: false, error: 'Only a super admin can change these.' };
+  console.error(error);
+  return { ok: false, error: "Couldn't save. Check your connection and try again." };
 }

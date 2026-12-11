@@ -3,7 +3,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import { CHAT_ROOMS, pathFor, routeFor } from '../lib/routes.js';
 import { GroupSwitch, Shell } from '../components/ui.jsx';
 import { Header } from '../components/Header.jsx';
-import { ADMIN_TEAM_TABS, LIMITED_ADMIN_TABS, LIMITED_TABS, MY_WORK_TABS, SUPER_MANAGER_TEAM_TABS, TabNav, TEAM_TABS, useAndroidBackButton } from '../components/navigation.jsx';
+import { ADMIN_TEAM_TABS, MY_WORK_TABS, myWorkTabs, SUPER_MANAGER_TEAM_TABS, TabNav, TEAM_TABS, useAndroidBackButton } from '../components/navigation.jsx';
 import { isAdmin, isGalaxyAdmin } from '../lib/roles.js';
 import { GlobalSearch, useNewMenu } from '../components/quickActions.jsx';
 import { useAppointmentReminders } from '../components/reminders.jsx';
@@ -32,6 +32,7 @@ const ManageUsersView = lazyScreen(() => import('../screens/team/ManageTeam.jsx'
 const ClientFormsBody = lazyScreen(() => import('../screens/team/ClientForms.jsx'), 'ClientFormsBody');
 const ProfilesBody = lazyScreen(() => import('../screens/team/Profiles.jsx'), 'ProfilesBody');
 const MyContractingBody = lazyScreen(() => import('../screens/MyContracting.jsx'), 'MyContractingBody');
+const QuoterBody = lazyScreen(() => import('../screens/Quoter.jsx'), 'QuoterBody');
 
 // The screen area: a loading placeholder while a screen's file arrives, and
 // a "didn't load" message (instead of a blank page) if it can't.
@@ -44,7 +45,7 @@ function Screens({ id, children }) {
   );
 }
 
-const MY_WORK_IDS = new Set([...MY_WORK_TABS.map(t => t.id), 'contracting']);
+const MY_WORK_IDS = new Set([...MY_WORK_TABS.map(t => t.id), 'contracting', 'quoter']);
 
 // The old screen names still work everywhere (Today, search, + New, the
 // First 30 days checklist): each opens the part of Clients (the 'pipeline'
@@ -68,7 +69,7 @@ const OUTCOME_INTENTS = new Set(['nolog', 'presented', 'reschedule']);
 // Follow Up on that filter, or search opens a prospect in Prospecting).
 // allows(tab): which screens this layout has (the address, links, search
 // and menus can't open others). home: where it opens and falls back to.
-function useViewNav(allows = () => true, home = 'overview') {
+function useViewNav(allows = () => true, home = 'overview', teamHome = 'teamhome') {
   // The screen in the address (/team/pace…) opens first; anything else, Today.
   // Older email links (…/?chat=urgent) open that chat room.
   const [start] = useState(() => {
@@ -124,7 +125,7 @@ function useViewNav(allows = () => true, home = 'overview') {
   function selectGroup(g) {
     setCameFrom(null);
     setGroup(g);
-    setTab(g === 'mine' ? home : 'teamhome');
+    setTab(g === 'mine' ? home : teamHome);
   }
   function logAppointment(p) { setCameFrom(!onBooked() ? here : null); setPrefillData(p); setGroup('mine'); setStage('booked'); setTab('pipeline'); }
   function goBack() {
@@ -206,6 +207,8 @@ function MyWorkScreens({ user, nav }) {
       )}
       {tab === 'calendar' && <CalendarBody user={user} onLogAppointment={logAppointment} intent={intentFor('calendar')} onIntentConsumed={clearIntent} />}
       {tab === 'growth' && <GrowthBody user={user} view={growthView} onView={setGrowthView} />}
+      {tab === 'contracting' && <MyContractingBody user={user} />}
+      {tab === 'quoter' && <QuoterBody user={user} />}
       {tab === 'resources' && <DocumentsBody user={user} />}
       {tab === 'chat' && <ChatBody user={user} initialChannel={intentFor('chat')} onIntentConsumed={clearIntent} />}
     </>
@@ -226,50 +229,81 @@ function TeamScreens({ user, nav }) {
   );
 }
 
-const MY_WORK_SET = new Set([...MY_WORK_TABS.map(t => t.id), 'chat']);
+// What someone's tools give them (Manage Team): the My work tabs, the Team
+// tabs (the Team views when Team views is on; Profiles, Client Forms and
+// Manage Team for admins), search and + New when Clients is on, and the
+// appointment windows and phone reminders with Clients or Calendar.
+function toolsLayout(user) {
+  const tools = user.tools || {};
+  const mine = myWorkTabs(tools);
+  const adminTabs = isGalaxyAdmin(user) ? ADMIN_TEAM_TABS : SUPER_MANAGER_TEAM_TABS;
+  const team = isAdmin(user)
+    ? adminTabs.filter(t => tools.team !== false || !TEAM_TABS.some(x => x.id === t.id))
+    : tools.team !== false ? TEAM_TABS : [];
+  const kinds = ['invite', ...(tools.clients !== false ? ['appointment', 'prospect', 'outcome', 'intake'] : []), ...(tools.today !== false ? ['challenge'] : [])];
+  return { tools, mine, team, kinds, appts: tools.clients !== false || tools.calendar !== false };
+}
+const idsOf = (...lists) => new Set(lists.flat().map(t => t.id).concat('chat'));
+
+// Appointment reminders on the phone (Clients or Calendar on).
+function AppointmentReminders({ user }) {
+  useAppointmentReminders(user);
+  return null;
+}
+function AppointmentWindows({ user, on }) {
+  if (!on) return null;
+  return (
+    <>
+      <AppointmentReminders user={user} />
+      <AppointmentPanel user={user} />
+      <IntakePanel user={user} />
+    </>
+  );
+}
 
 export function AdvisorView({ user }) {
-  useAppointmentReminders(user);
+  const L = toolsLayout(user);
   usePush(user);
-  const nav = useViewNav(t => MY_WORK_SET.has(t));
+  const ids = idsOf(L.mine);
+  const nav = useViewNav(t => ids.has(t), L.mine[0].id);
   const { tab, setTab, go } = nav;
-  useAndroidBackButton(tab, () => setTab('overview'));
-  const { openNew, newEl } = useNewMenu(user, go);
+  useAndroidBackButton(tab, () => setTab(L.mine[0].id));
+  const { openNew, newEl } = useNewMenu(user, go, { kinds: L.kinds });
   const chatCounts = useChatUnread(user);
   return (
     <Shell>
       <DialogHost />
-      <Header user={user} search={<GlobalSearch user={user} go={go} withPeople={false} />} onNew={openNew}
+      <Header user={user} search={L.tools.clients !== false ? <GlobalSearch user={user} go={go} withPeople={false} /> : null} onNew={openNew}
         chat={<ChatButton counts={chatCounts} onOpen={() => go('chat')} active={tab === 'chat'} />}
-        nav={<TabNav tabs={MY_WORK_TABS} tab={tab} onSelect={setTab} onNew={openNew} />} />
+        nav={<TabNav tabs={L.mine} tab={tab} onSelect={setTab} onNew={openNew} />} />
       <main className="tr-main">
         <Screens id={tab}>
           <MyWorkScreens user={user} nav={nav} />
         </Screens>
       </main>
       {newEl}
-      <AppointmentPanel user={user} />
-      <IntakePanel user={user} />
+      <AppointmentWindows user={user} on={L.appts} />
       <AnnouncementGate user={user} />
     </Shell>
   );
 }
 
 export function ManagerView({ user }) {
-  useAppointmentReminders(user);
+  const L = toolsLayout(user);
   usePush(user);
-  const nav = useViewNav(t => MY_WORK_SET.has(t) || TEAM_TABS.some(x => x.id === t));
+  const ids = idsOf(L.mine, L.team);
+  const nav = useViewNav(t => ids.has(t), L.mine[0].id, (L.team[0] || {}).id);
   const { group, tab, setTab, go, selectGroup } = nav;
   useAndroidBackButton(group === 'mine' ? tab : `team:${tab}`, () => selectGroup('mine'));
-  const { openNew, newEl } = useNewMenu(user, go);
+  const { openNew, newEl } = useNewMenu(user, go, { kinds: L.kinds });
   const chatCounts = useChatUnread(user);
   return (
     <Shell>
       <DialogHost />
-      <Header user={user} search={<GlobalSearch user={user} go={go} withPeople />} onNew={openNew}
+      <Header user={user} search={L.tools.clients !== false ? <GlobalSearch user={user} go={go} withPeople /> : null} onNew={openNew}
         chat={<ChatButton counts={chatCounts} onOpen={() => go('chat')} active={tab === 'chat'} />} nav={<>
         <GroupSwitch group={group} onSelect={selectGroup} teamLabel="Team" />
-        <TabNav tabs={group === 'mine' ? MY_WORK_TABS : TEAM_TABS} tab={tab} onSelect={setTab} onNew={openNew} />
+        <TabNav tabs={group === 'mine' ? L.mine : L.team} tab={tab} onSelect={setTab} onNew={openNew} />
       </>} />
       <main className="tr-main">
         <Screens id={`${group}:${tab}`}>
@@ -278,28 +312,28 @@ export function ManagerView({ user }) {
         </Screens>
       </main>
       {newEl}
-      <AppointmentPanel user={user} />
-      <IntakePanel user={user} />
+      <AppointmentWindows user={user} on={L.appts} />
       <AnnouncementGate user={user} />
     </Shell>
   );
 }
 
 export function AdminView({ user }) {
-  useAppointmentReminders(user);
+  const L = toolsLayout(user);
   usePush(user);
-  const nav = useViewNav(t => MY_WORK_SET.has(t) || (isGalaxyAdmin(user) ? ADMIN_TEAM_TABS : SUPER_MANAGER_TEAM_TABS).some(x => x.id === t));
+  const ids = idsOf(L.mine, L.team);
+  const nav = useViewNav(t => ids.has(t), L.mine[0].id, (L.team[0] || {}).id);
   const { group, tab, setTab, go, selectGroup } = nav;
   useAndroidBackButton(group === 'mine' ? tab : `team:${tab}`, () => selectGroup('mine'));
-  const { openNew, newEl } = useNewMenu(user, go);
+  const { openNew, newEl } = useNewMenu(user, go, { kinds: L.kinds });
   const chatCounts = useChatUnread(user);
   return (
     <Shell>
       <DialogHost />
-      <Header user={user} search={<GlobalSearch user={user} go={go} withPeople />} onNew={openNew}
+      <Header user={user} search={L.tools.clients !== false ? <GlobalSearch user={user} go={go} withPeople /> : null} onNew={openNew}
         chat={<ChatButton counts={chatCounts} onOpen={() => go('chat')} active={tab === 'chat'} />} nav={<>
         <GroupSwitch group={group} onSelect={selectGroup} teamLabel="Team & admin" />
-        <TabNav tabs={group === 'mine' ? MY_WORK_TABS : isGalaxyAdmin(user) ? ADMIN_TEAM_TABS : SUPER_MANAGER_TEAM_TABS} tab={tab} onSelect={setTab} onNew={openNew} />
+        <TabNav tabs={group === 'mine' ? L.mine : L.team} tab={tab} onSelect={setTab} onNew={openNew} />
       </>} />
       <main className="tr-main">
         <Screens id={`${group}:${tab}`}>
@@ -311,18 +345,19 @@ export function AdminView({ user }) {
         </Screens>
       </main>
       {newEl}
-      <AppointmentPanel user={user} />
-      <IntakePanel user={user} />
+      <AppointmentWindows user={user} on={L.appts} />
       <AnnouncementGate user={user} />
     </Shell>
   );
 }
 
-// Without activity tools (Manage Team): Contracting, Resources and Chat,
-// plus Manage Team for a Super Manager. No Today, Clients, Calendar,
-// Growth or Team views, no search, and + New only invites a recruit.
+// Without any activity tools (Manage Team): Contracting, Resources and
+// Chat (and the Quoter, if it's on), plus Manage Team for a Super Manager.
+// No Today, Clients, Calendar, Growth or Team views, no search, and + New
+// only invites a recruit.
 export function LimitedView({ user }) {
-  const tabs = isAdmin(user) ? LIMITED_ADMIN_TABS : LIMITED_TABS;
+  const mine = myWorkTabs(user.tools || { today: false, clients: false, calendar: false, growth: false, team: false });
+  const tabs = isAdmin(user) ? [...mine, ADMIN_TEAM_TABS.find(t => t.id === 'users')] : mine;
   const ids = new Set(tabs.map(t => t.id));
   usePush(user);
   const nav = useViewNav(t => ids.has(t) || t === 'chat', 'contracting');
@@ -339,6 +374,7 @@ export function LimitedView({ user }) {
       <main className="tr-main">
         <Screens id={tab}>
           {tab === 'contracting' && <MyContractingBody user={user} />}
+          {tab === 'quoter' && <QuoterBody user={user} />}
           {tab === 'resources' && <DocumentsBody user={user} />}
           {tab === 'chat' && <ChatBody user={user} initialChannel={nav.intentFor('chat')} onIntentConsumed={nav.clearIntent} />}
           {tab === 'users' && <ManageUsersView user={user} currentUserId={user.id} currentUserName={user.displayName} />}

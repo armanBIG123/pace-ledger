@@ -2,7 +2,7 @@
 // in words, and whether a reason is needed (a role, reports-to or comp
 // level change). The database checks the same (pl_admin_save_person in
 // migration-manage-team-edits.sql).
-import { roleLabel } from './roles.js';
+import { roleLabel, toolLabel } from './roles.js';
 import { fmtPhone } from './phone.js';
 
 // 10 digits ("" when blank), or null when it isn't a US number.
@@ -15,7 +15,8 @@ export function phoneDigits(raw) {
 
 const squish = s => String(s || '').trim().replace(/\s+/g, ' ');
 
-// before / draft: { display_name, phone, role, manager_id, hierarchy_tier, activity_tools }.
+// before / draft: { display_name, phone, role, manager_id, hierarchy_tier, tools }
+// (tools: { tool: on } for the switches shown).
 // nameOf(id) names a reports-to. Returns [{ key, label, from, to, reason }].
 export function personChanges(before, draft, nameOf = () => '') {
   const out = [];
@@ -34,9 +35,12 @@ export function personChanges(before, draft, nameOf = () => '') {
   if ((draft.hierarchy_tier || '') !== (before.hierarchy_tier || '')) {
     out.push({ key: 'hierarchy_tier', label: 'Comp level', from: before.hierarchy_tier || 'none', to: draft.hierarchy_tier || 'none', reason: true });
   }
-  // Activity tools: before and draft hold whether they're on (true / false).
-  if (typeof draft.activity_tools === 'boolean' && typeof before.activity_tools === 'boolean' && draft.activity_tools !== before.activity_tools) {
-    out.push({ key: 'activity_tools', label: 'Activity tools', from: before.activity_tools ? 'On' : 'Off', to: draft.activity_tools ? 'On' : 'Off', reason: false });
+  // Tools: before.tools and draft.tools hold whether each switch shown is on.
+  if (before.tools && draft.tools) {
+    Object.keys(draft.tools).forEach(k => {
+      const was = !!before.tools[k], now = !!draft.tools[k];
+      if (was !== now) out.push({ key: `tool:${k}`, label: toolLabel(k), from: was ? 'On' : 'Off', to: now ? 'On' : 'Off', reason: false });
+    });
   }
   return out;
 }
@@ -49,7 +53,7 @@ export function changesPayload(changes, draft) {
   changes.forEach(c => {
     if (c.key === 'display_name') p.display_name = squish(draft.display_name);
     else if (c.key === 'phone') p.phone = phoneDigits(draft.phone) || '';
-    else if (c.key === 'activity_tools') p.activity_tools = !!draft.activity_tools;
+    else if (c.key.startsWith('tool:')) { const k = c.key.slice(5); p.tools = { ...(p.tools || {}), [k]: !!draft.tools[k] }; }
     else p[c.key] = draft[c.key] || '';
   });
   return p;

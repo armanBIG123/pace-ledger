@@ -5,7 +5,7 @@
 // people between them, and make sign-up links for a solar system's Super
 // Manager.
 import { useCallback, useEffect, useState } from 'react';
-import { ArrowRightLeft, CheckCircle2, Download, History, Pencil, Trash2, UserPlus, X } from 'lucide-react';
+import { ArrowRightLeft, CheckCircle2, Download, History, Pencil, SlidersHorizontal, Trash2, UserPlus, X } from 'lucide-react';
 import { computeDownline, computeUpline, HIERARCHY_TIERS, hierarchyTierLabel, isLicensed } from '../../hierarchy.js';
 import { joinedDate, todayStr } from '../../lib/dates.js';
 import { downloadCSV } from '../../lib/format.js';
@@ -15,8 +15,8 @@ import { fmtPhone, telHref } from '../../lib/phone.js';
 import { auditAction } from '../../lib/personEdits.js';
 import { EditPersonSheet, logTime } from './EditPerson.jsx';
 import { InviteShare } from '../../components/invites.jsx';
-import { createLeaderInvite, moveToSystem } from '../../data/solarSystems.js';
-import { activityToolsOn, isGalaxyAdmin, roleLabel } from '../../lib/roles.js';
+import { createLeaderInvite, moveToSystem, setSystemTools } from '../../data/solarSystems.js';
+import { ACTIVITY_TOOLS, isGalaxyAdmin, roleLabel, systemToolOn, toolLabel, toolOn, toolsFor, toolsOffered } from '../../lib/roles.js';
 import { useSystemTabs } from '../../lib/systemScope.js';
 import { SystemTabs } from '../../components/systemTabs.jsx';
 import { NoMatches, PeopleToolbar, SortHeader, usePeopleRows, useSort } from '../../components/peopleList.jsx';
@@ -31,7 +31,12 @@ export function ManageUsersView({ user = null, currentUserId, currentUserName })
   const tabs = useSystemTabs(user);
   const tabSystem = tabs.systems.find(x => x.id === tabs.current) || null;
   const systemName = id => (systems.find(x => x.id === id) || {}).short_name || '';
-  const systemOf = u => systems.find(x => x.id === u.solar_system_id) || null;
+  // A solar system's tools saved here show right away (savedTools: id -> tool_defaults).
+  const [savedTools, setSavedTools] = useState({});
+  const withSaved = x => (x && savedTools[x.id] ? { ...x, tool_defaults: savedTools[x.id] } : x);
+  const systemOf = u => withSaved(systems.find(x => x.id === u.solar_system_id) || null);
+  // The solar system whose tools a super admin can set here: the tab that's open.
+  const toolsSystem = galaxy ? withSaved(tabSystem || systems.find(x => x.id === (user && user.solarSystemId)) || null) : null;
   const [users, setUsers] = useState([]);
   const [phones, setPhones] = useState(null); // Map(id -> digits); null before the database update
   const [loading, setLoading] = useState(true);
@@ -124,7 +129,8 @@ export function ManageUsersView({ user = null, currentUserId, currentUserName })
       display_name: person.display_name ?? u.display_name, role: person.role ?? u.role,
       manager_id: person.manager_id !== undefined ? person.manager_id : u.manager_id,
       hierarchy_tier: person.hierarchy_tier !== undefined ? person.hierarchy_tier : u.hierarchy_tier,
-      activity_tools: person.activity_tools !== undefined ? person.activity_tools : u.activity_tools } : u)));
+      activity_tools: person.activity_tools !== undefined ? person.activity_tools : u.activity_tools,
+      tools: person.tools !== undefined ? person.tools : u.tools } : u)));
     if (changes.some(c => c.key === 'phone')) {
       setPhones(prev => { const m = new Map(prev || []); if (person.phone) m.set(id, person.phone); else m.delete(id); return m; });
     }
@@ -210,6 +216,10 @@ export function ManageUsersView({ user = null, currentUserId, currentUserName })
         <button type="button" className="tr-icon-btn" onClick={() => setSaved('')} aria-label="Dismiss"><X size={14} /></button>
       </div>
     ) : null}
+    {toolsSystem && 'tool_defaults' in toolsSystem ? (
+      <SystemToolsCard key={`tools-${toolsSystem.id}`} system={toolsSystem}
+        onSaved={(defaults, said) => { setSavedTools(m => ({ ...m, [toolsSystem.id]: defaults })); setSaved(`Saved ${toolsSystem.name}'s tools: ${said}.`); setLogKey(k => k + 1); }} />
+    ) : null}
     {tabs.other && tabSystem ? <LeaderInviteCard key={`invite-${tabSystem.id}`} user={user} system={tabSystem} hasLeader={users.some(u => u.role === 'super_manager')} /> : null}
     {!loading && users.length > 0 ? <PeopleToolbar total={view.total} matched={view.matched} sorter={sorter} placeholder={phones ? "Find someone by name, email or phone…" : "Find someone by name or email…"} /> : null}
     <div className="tr-card tr-summary-card">
@@ -233,7 +243,7 @@ export function ManageUsersView({ user = null, currentUserId, currentUserName })
                   <td className="tr-mt-name">
                     <button type="button" className="tr-mt-name-btn" onClick={() => { setSaved(''); setEditing(u); }}>{u.display_name}</button>{u.id === currentUserId ? ' (you)' : ''}
                     <div className="tr-tenure">Joined {joinedDate(u.created_at)}</div>
-                    {!activityToolsOn(u, systemOf(u)) ? <span className="tr-mt-tools-off" title="Contracting, Resources and Chat only">Activity tools off</span> : null}
+                    <ToolsNote person={u} system={systemOf(u)} />
                   </td>
                   <td className="tr-mt-email">
                     <div className="tr-mt-contact">{u.email || '—'}</div>
@@ -304,7 +314,11 @@ export function ManageUsersView({ user = null, currentUserId, currentUserName })
         roleLocked={!canEditRole(editing)}
         uplineOptions={uplineChoices(editing)}
         lockOwn={!canEditRow(editing)}
-        tools={'activity_tools' in editing ? { on: activityToolsOn(editing, systemOf(editing)), canChange: galaxy } : null}
+        tools={'tools' in editing || 'activity_tools' in editing ? (() => {
+          const sys = systemOf(editing);
+          const offered = toolsOffered(sys);
+          return { values: Object.fromEntries(offered.map(t => [t.key, toolOn(editing, sys, t.key)])), offered, canChange: galaxy, systemName: sys ? sys.name : '' };
+        })() : null}
         onClose={() => setEditing(null)}
         onSaved={handleSaved}
       />
@@ -409,5 +423,83 @@ function LeaderInviteCard({ user, system, hasLeader }) {
         </form>
       )}
     </div>
+  );
+}
+
+// Under someone's name in the list: which of their tools are off.
+function ToolsNote({ person, system }) {
+  const on = toolsFor(person, system);
+  if (!ACTIVITY_TOOLS.some(k => on[k])) {
+    return <span className="tr-mt-tools-off" title="Contracting, Resources and Chat only">Activity tools off{on.quoter ? ' · Quoter on' : ''}</span>;
+  }
+  const off = toolsOffered(system).filter(t => !on[t.key]).map(t => t.label);
+  return off.length ? <span className="tr-mt-tools-off" title="Turned off in Manage Team">Off: {off.join(', ')}</span> : null;
+}
+
+// Super admins, at the top of Manage Team: the tools everyone in the open
+// solar system gets, unless they have their own setting (Edit on their row).
+function SystemToolsCard({ system, onSaved }) {
+  const offered = toolsOffered(system);
+  const start = Object.fromEntries(offered.map(t => [t.key, systemToolOn(system, t.key)]));
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(start);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const changed = offered.filter(t => f[t.key] !== start[t.key]);
+  const onList = offered.filter(t => start[t.key]).map(t => t.label);
+  const offList = offered.filter(t => !start[t.key]).map(t => t.label);
+  async function save(e) {
+    e.preventDefault();
+    if (!changed.length || busy) return;
+    setBusy(true); setErr('');
+    const res = await setSystemTools(system.id, Object.fromEntries(changed.map(t => [t.key, !!f[t.key]])));
+    setBusy(false);
+    if (!res.ok) { setErr(res.error); return; }
+    setOpen(false);
+    onSaved(res.toolDefaults, changed.map(t => `${toolLabel(t.key)} ${f[t.key] ? 'on' : 'off'}`).join(', '));
+  }
+  return (
+    <form className="tr-card tr-sys-tools" onSubmit={save}>
+      <div className="tr-sys-tools-head">
+        <div style={{ minWidth: 0 }}>
+          <h3 className="tr-h3" style={{ margin: 0 }}>Tools in {system.name}</h3>
+          <p className="tr-empty">
+            {onList.length ? `On for everyone: ${onList.join(', ')}.` : 'Everyone sees Contracting, Resources and Chat.'}
+            {onList.length && offList.length ? ` Off: ${offList.join(', ')}.` : ''}
+            {' '}Someone with their own setting (Edit on their row) keeps it.
+          </p>
+        </div>
+        {!open ? (
+          <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => { setF(start); setErr(''); setOpen(true); }}>
+            <SlidersHorizontal size={14} aria-hidden="true" /> Change
+          </button>
+        ) : null}
+      </div>
+      {open ? (
+        <>
+          <div className="tr-sys-tools-grid">
+            {offered.map(t => (
+              <div className="tr-ep-tool" key={t.key}>
+                <div className="tr-ep-tools-text">
+                  <span className="tr-ep-tool-name" id={`tr-sys-tool-${t.key}`}>{t.label}</span>
+                  <small className="tr-field-hint">{t.sub}</small>
+                </div>
+                <label className="tr-switch">
+                  <input type="checkbox" role="switch" checked={!!f[t.key]} aria-labelledby={`tr-sys-tool-${t.key}`}
+                    onChange={e => { setF(x => ({ ...x, [t.key]: e.target.checked })); setErr(''); }} />
+                  <span className="tr-switch-track" aria-hidden="true" />
+                  <span>{f[t.key] ? 'On' : 'Off'}</span>
+                </label>
+              </div>
+            ))}
+          </div>
+          {err ? <div className="tr-error" role="alert">{err}</div> : null}
+          <div className="tr-form-actions">
+            <button type="button" className="tr-btn tr-btn-ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</button>
+            <button type="submit" className="tr-btn tr-btn-brass" disabled={busy || !changed.length}>{busy ? 'Saving…' : `Save for everyone in ${system.short_name || system.name}`}</button>
+          </div>
+        </>
+      ) : null}
+    </form>
   );
 }
