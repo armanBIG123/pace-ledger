@@ -25,7 +25,7 @@ export async function buildApp(out = path.join(OUT, 'app')) {
   fs.writeFileSync(path.join(out, 'index.html'), html);
   for (const f of fs.readdirSync(path.join(REPO, 'public'))) {
     const p = path.join(REPO, 'public', f);
-    if (fs.statSync(p).isFile()) fs.copyFileSync(p, path.join(out, f));
+    if (fs.statSync(p).isFile()) fs.copyFileSync(p, path.join(out, f)); else fs.cpSync(p, path.join(out, f), { recursive: true });
   }
   return out;
 }

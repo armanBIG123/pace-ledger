@@ -120,7 +120,7 @@ export function EditPersonSheet({ person, phone = '', phonesOn = true, nameOf, r
               <legend className="tr-ep-tools-title">Tools</legend>
               <small className="tr-field-hint tr-ep-tools-hint">
                 {tools.offered.every(t => !['today', 'clients', 'calendar', 'growth', 'team'].includes(t.key) || !f.tools[t.key])
-                  ? `With these off, ${first} sees Contracting, Resources and Chat${f.tools.quoter ? ', and the Quoter' : ''}.`
+                  ? `With these off, ${first} sees Home, Contracting, Resources and Chat${f.tools.quoter || f.tools.desk ? `, plus ${[f.tools.quoter ? 'the Quoter' : '', f.tools.desk ? 'the Contracting desk' : ''].filter(Boolean).join(' and ')}` : ''}.`
                   : `Just for ${first}. ${tools.systemName ? `Everyone else in ${tools.systemName} follows its settings at the top of Manage Team.` : ''}`}
                 {tools.canChange ? '' : ' Only a super admin can change these.'}
               </small>

@@ -33,6 +33,8 @@ const ClientFormsBody = lazyScreen(() => import('../screens/team/ClientForms.jsx
 const ProfilesBody = lazyScreen(() => import('../screens/team/Profiles.jsx'), 'ProfilesBody');
 const MyContractingBody = lazyScreen(() => import('../screens/MyContracting.jsx'), 'MyContractingBody');
 const QuoterBody = lazyScreen(() => import('../screens/Quoter.jsx'), 'QuoterBody');
+const HomeBody = lazyScreen(() => import('../screens/Home.jsx'), 'HomeBody');
+const DeskBody = lazyScreen(() => import('../screens/ContractingDesk.jsx'), 'DeskBody');
 
 // The screen area: a loading placeholder while a screen's file arrives, and
 // a "didn't load" message (instead of a blank page) if it can't.
@@ -45,7 +47,7 @@ function Screens({ id, children }) {
   );
 }
 
-const MY_WORK_IDS = new Set([...MY_WORK_TABS.map(t => t.id), 'contracting', 'quoter']);
+const MY_WORK_IDS = new Set([...MY_WORK_TABS.map(t => t.id), 'contracting', 'quoter', 'home', 'desk']);
 
 // The old screen names still work everywhere (Today, search, + New, the
 // First 30 days checklist): each opens the part of Clients (the 'pipeline'
@@ -209,6 +211,8 @@ function MyWorkScreens({ user, nav }) {
       {tab === 'growth' && <GrowthBody user={user} view={growthView} onView={setGrowthView} />}
       {tab === 'contracting' && <MyContractingBody user={user} />}
       {tab === 'quoter' && <QuoterBody user={user} />}
+      {tab === 'home' && <HomeBody user={user} go={go} />}
+      {tab === 'desk' && <DeskBody user={user} />}
       {tab === 'resources' && <DocumentsBody user={user} />}
       {tab === 'chat' && <ChatBody user={user} initialChannel={intentFor('chat')} onIntentConsumed={clearIntent} />}
     </>
@@ -360,9 +364,9 @@ export function LimitedView({ user }) {
   const tabs = isAdmin(user) ? [...mine, ADMIN_TEAM_TABS.find(t => t.id === 'users')] : mine;
   const ids = new Set(tabs.map(t => t.id));
   usePush(user);
-  const nav = useViewNav(t => ids.has(t) || t === 'chat', 'contracting');
+  const nav = useViewNav(t => ids.has(t) || t === 'chat', 'home');
   const { tab, go } = nav;
-  useAndroidBackButton(tab, () => go('contracting'));
+  useAndroidBackButton(tab, () => go('home'));
   const { openNew, newEl } = useNewMenu(user, go, { kinds: ['invite'] });
   const chatCounts = useChatUnread(user);
   return (
@@ -373,8 +377,10 @@ export function LimitedView({ user }) {
         nav={<TabNav tabs={tabs} tab={tab} onSelect={t => go(t)} onNew={openNew} />} />
       <main className="tr-main">
         <Screens id={tab}>
+          {tab === 'home' && <HomeBody user={user} go={go} />}
           {tab === 'contracting' && <MyContractingBody user={user} />}
           {tab === 'quoter' && <QuoterBody user={user} />}
+          {tab === 'desk' && <DeskBody user={user} />}
           {tab === 'resources' && <DocumentsBody user={user} />}
           {tab === 'chat' && <ChatBody user={user} initialChannel={nav.intentFor('chat')} onIntentConsumed={nav.clearIntent} />}
           {tab === 'users' && <ManageUsersView user={user} currentUserId={user.id} currentUserName={user.displayName} />}

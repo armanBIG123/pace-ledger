@@ -197,8 +197,8 @@ try {
 
   // ---- 8. Without activity tools: no board ----
   page = await open(LEE);
-  await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
-  ok(await page.locator('.tv').count() === 0 && new URL(page.url()).pathname === '/contracting', 'without activity tools /tv opens their usual Contracting');
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
+  ok(await page.locator('.tv').count() === 0 && new URL(page.url()).pathname === '/home', 'without activity tools /tv opens their usual Home');
   await page.locator('.tr-header-account').click();
   ok(!/Office TV/.test(await page.locator('#tr-acct-menu').innerText()), 'and no Office TV in their menu');
   await page.close();

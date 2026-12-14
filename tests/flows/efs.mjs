@@ -54,6 +54,8 @@ const text = async (page, sel) => (await page.locator(sel).first().innerText()).
 try {
   // ---- 1. Someone in EFS: Contracting, Resources and Chat; their own contracting and carriers ----
   let page = await open(ELLIS);
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Contracting', exact: true }).first().click();
   await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
   await page.locator('.tr-lic-steps').waitFor({ timeout: 10000 });
   const nav = await text(page, 'header');
@@ -106,6 +108,8 @@ try {
 
   // BHB still signs BIG's producer agreement
   page = await open(LEE);
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Contracting', exact: true }).first().click();
   await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
   const bhb = await text(page, '.tr-my-contracting');
   ok(/Your licensing, producer agreement and contracting, in one place\./.test(bhb) && /Sign your producer agreement/.test(bhb), 'BHB: BIG’s producer agreement, as before');
