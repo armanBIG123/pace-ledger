@@ -270,7 +270,7 @@ try {
 
   // ---- 9. Without activity tools: MegaPhone only ----
   page = await open(LEE);
-  await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
   ok(await page.locator('.tr-connect-slim', { hasText: 'Never miss a win' }).count() === 0, 'no Today, no card');
   await openNotifications(page);
   sheet = (await page.locator('.tr-notif').innerText()).replace(/\s+/g, ' ');

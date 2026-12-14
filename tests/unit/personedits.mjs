@@ -46,8 +46,16 @@ ok(toolOn({ role: 'advisor', tools: { quoter: false, clients: true } }, EFS, 'qu
 ok(toolOn({ role: 'advisor', tools: { quoter: true } }, BIG2, 'quoter') === false, 'no Quoter where it is not offered, even if set');
 ok(toolOn({ role: 'super_admin', tools: { today: false } }, BIG2, 'quoter') === true && toolOn({ role: 'super_admin', tools: { today: false } }, BIG2, 'today') === true, 'super admins: everything');
 ok(toolOn({ role: 'advisor', activity_tools: false, tools: { clients: true } }, BIG2, 'clients') === true && toolOn({ role: 'advisor', activity_tools: false, tools: {} }, BIG2, 'today') === false, 'the old switch still counts under the new ones');
-ok(JSON.stringify(toolsFor({ role: 'advisor', tools: {} }, BIG2)) === '{"today":true,"clients":true,"calendar":true,"growth":true,"team":true,"quoter":false}', 'toolsFor: all six');
+ok(JSON.stringify(toolsFor({ role: 'advisor', tools: {} }, BIG2)) === '{"today":true,"clients":true,"calendar":true,"growth":true,"team":true,"quoter":false,"desk":false}', 'toolsFor: all seven');
 ok(toolsOffered(EFS).length === 6 && toolsOffered(BIG2).length === 5, 'the Quoter switch only shows in EFS');
+// the Contracting desk: only where the solar system contracts on its own; a Super Manager's by default
+const FIDES = { ...EFS, contracting: false };
+ok(toolsOffered(FIDES).map(t => t.key).join() === 'today,clients,calendar,growth,team,quoter,desk' && !toolsOffered(BIG2).some(t => t.key === 'desk'), 'the desk switch shows where they contract on their own');
+ok(toolOn({ role: 'super_manager', tools: {} }, FIDES, 'desk') === true && toolOn({ role: 'manager', tools: {} }, FIDES, 'desk') === false && toolOn({ role: 'advisor', tools: {} }, FIDES, 'desk') === false, 'desk: a Super Manager by default, nobody else');
+ok(toolOn({ role: 'advisor', tools: { desk: true } }, FIDES, 'desk') === true && toolOn({ role: 'super_manager', tools: { desk: false } }, FIDES, 'desk') === false, 'desk: their own switch wins');
+ok(toolOn({ role: 'super_manager', tools: { desk: true } }, { ...BIG2, contracting: true }, 'desk') === false && toolOn({ role: 'advisor', tools: { desk: true } }, EFS, 'desk') === false, 'no desk where contracting goes through BIG (or before the update)');
+ok(toolOn({ role: 'super_admin', tools: {} }, BIG2, 'desk') === true, 'super admins: every desk');
+ok(toolOn(null, FIDES, 'desk') === false, 'nobody signed in: no desk');
 const tb = { ...before, tools: { today: false, clients: false, quoter: true } };
 ch = personChanges(tb, { ...tb, tools: { today: false, clients: true, quoter: false } }, nameOf);
 ok(ch.length === 2 && ch[0].label === 'Clients' && ch[0].from === 'Off' && ch[0].to === 'On' && ch[1].label === 'Quoter' && ch[1].to === 'Off' && !needsReason(ch), 'tools: Clients Off → On, Quoter On → Off, no reason needed');

@@ -1,6 +1,6 @@
 // Tab lists, the tab bar / phone bottom bar, and the Android back button.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BookUser, Calculator, Calendar, ChevronDown, ChevronRight, ClipboardCheck, DollarSign, FileSignature, FolderOpen, LayoutDashboard, Menu, Network, Plus, Sun, TrendingUp, UserCog, Users } from 'lucide-react';
+import { BookUser, Calculator, ClipboardList, Home, Calendar, ChevronDown, ChevronRight, ClipboardCheck, DollarSign, FileSignature, FolderOpen, LayoutDashboard, Menu, Network, Plus, Sun, TrendingUp, UserCog, Users } from 'lucide-react';
 import { minimizeAndroidApp, onAndroidBack } from '../native.js';
 
 // ---------------------------------------------------------------------
@@ -34,6 +34,9 @@ export const ADMIN_TEAM_TABS = [...TEAM_TABS, { id: 'profiles', label: 'Profiles
 export const SUPER_MANAGER_TEAM_TABS = ADMIN_TEAM_TABS.filter(t => t.id !== 'profiles');
 export const CONTRACTING_TAB = { id: 'contracting', label: 'Contracting', short: 'Contracting', Icon: FileSignature };
 export const QUOTER_TAB = { id: 'quoter', label: 'Quoter', short: 'Quoter', Icon: Calculator };
+export const DESK_TAB = { id: 'desk', label: 'Contracting desk', short: 'Desk', Icon: ClipboardList };
+// Home: for people without Today (their landing screen).
+export const HOME_TAB = { id: 'home', label: 'Home', short: 'Home', Icon: Home };
 // Without activity tools (Manage Team): Contracting and Resources, plus
 // Manage Team for a Super Manager. Chat stays in the header.
 export const LIMITED_TABS = [CONTRACTING_TAB, MY_WORK_TABS.find(t => t.id === 'resources')];
@@ -46,8 +49,10 @@ const TOOL_OF_TAB = { overview: 'today', pipeline: 'clients', calendar: 'calenda
 export function myWorkTabs(tools) {
   const on = k => !tools || tools[k] !== false;
   const out = MY_WORK_TABS.filter(t => t.id !== 'resources' && on(TOOL_OF_TAB[t.id]));
+  if (!on('today')) out.unshift(HOME_TAB);
   if (!on('growth')) out.push(CONTRACTING_TAB);
   if (tools && tools.quoter) out.push(QUOTER_TAB);
+  if (tools && tools.desk) out.push(DESK_TAB);
   out.push(MY_WORK_TABS.find(t => t.id === 'resources'));
   return out;
 }

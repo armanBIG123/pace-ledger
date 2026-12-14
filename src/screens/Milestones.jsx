@@ -18,6 +18,7 @@ import { askConfirm } from '../components/confirm.jsx';
 import { contractingWords, withdrawContractingInfo } from '../data/contracting.js';
 import { agentStage, earlierContracting, fmtDay, fmtWhen } from '../lib/contracting.js';
 import { creditRows } from '../lib/credit.js';
+import { fetchMyCarrierRequests } from '../data/desk.js';
 
 // The career ladder: one rung per tier, top of the ladder first. Rungs
 // already reached are marked done, your current one is highlighted, and the
@@ -209,7 +210,11 @@ export function IncentivesBody() {
 
 // A solar system with its own carriers (Elite Financial Services): one
 // writing number from each, ticked off as they're added.
-function CarrierChecklist({ carriers }) {
+// Where the contracting team has each carrier (Contracting desk), so the agent sees it moving.
+const DESK_WORDS = { requested: 'requested', pending: 'pending', declined: 'declined' };
+function CarrierChecklist({ carriers, userId }) {
+  const [requests, setRequests] = useState({});
+  useEffect(() => { if (userId) fetchMyCarrierRequests(userId).then(setRequests); }, [userId]);
   const got = carriers.filter(c => c.number).length;
   return (
     <span className="tr-lic-carriers">
@@ -217,8 +222,10 @@ function CarrierChecklist({ carriers }) {
         : got === carriers.length ? 'All on file.' : `${got} of ${carriers.length} on file. Add the rest below as they arrive.`}</span>
       <span className="tr-lic-carrier-list">
         {carriers.map(c => (
-          <span key={c.carrier} className={`tr-lic-carrier ${c.number ? 'tr-lic-carrier-on' : ''}`}>
+          <span key={c.carrier} className={`tr-lic-carrier ${c.number ? 'tr-lic-carrier-on' : ''} ${!c.number && requests[c.carrier] ? `tr-lic-carrier-${requests[c.carrier].status}` : ''}`}
+            title={!c.number && requests[c.carrier] && requests[c.carrier].note ? requests[c.carrier].note : undefined}>
             {c.number ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null}{c.carrier}{c.number ? <span className="tr-sr-only"> (on file)</span> : null}
+            {!c.number && requests[c.carrier] ? <small> · {DESK_WORDS[requests[c.carrier].status]}</small> : null}
           </span>
         ))}
       </span>
@@ -359,7 +366,7 @@ export function LicensingTracker({ user, profile }) {
           : st.ownContracting ? <span>Once you have your NPN, fill out your contracting profile and submit it. Then tap below.</span>
           : <span>Open the contracting link, fill in your profile and submit it.</span>;
       case 'appointed':
-        if (st.carriers) return <CarrierChecklist carriers={st.carriers} />;
+        if (st.carriers) return <CarrierChecklist carriers={st.carriers} userId={user && user.id} />;
         return st.done.appointed ? <span>On file</span>
           : numberDue ? <span>Usually arrives within {WRITING_NUMBER_BUSINESS_DAYS} business days of your profile, so by <strong>{fmtShortDate(numberDue)}</strong>. Add it below when it comes.</span>
           : <span>Arrives within {WRITING_NUMBER_BUSINESS_DAYS} business days of submitting your contracting profile. Add it below.</span>;

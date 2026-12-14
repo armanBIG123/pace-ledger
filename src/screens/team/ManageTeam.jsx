@@ -432,14 +432,14 @@ function ToolsNote({ person, system }) {
   if (!ACTIVITY_TOOLS.some(k => on[k])) {
     return <span className="tr-mt-tools-off" title="Contracting, Resources and Chat only">Activity tools off{on.quoter ? ' · Quoter on' : ''}</span>;
   }
-  const off = toolsOffered(system).filter(t => !on[t.key]).map(t => t.label);
+  const off = toolsOffered(system).filter(t => !t.personOnly && !on[t.key]).map(t => t.label);
   return off.length ? <span className="tr-mt-tools-off" title="Turned off in Manage Team">Off: {off.join(', ')}</span> : null;
 }
 
 // Super admins, at the top of Manage Team: the tools everyone in the open
 // solar system gets, unless they have their own setting (Edit on their row).
 function SystemToolsCard({ system, onSaved }) {
-  const offered = toolsOffered(system);
+  const offered = toolsOffered(system).filter(t => !t.personOnly);
   const start = Object.fromEntries(offered.map(t => [t.key, systemToolOn(system, t.key)]));
   const [open, setOpen] = useState(false);
   const [f, setF] = useState(start);
@@ -464,7 +464,7 @@ function SystemToolsCard({ system, onSaved }) {
         <div style={{ minWidth: 0 }}>
           <h3 className="tr-h3" style={{ margin: 0 }}>Tools in {system.name}</h3>
           <p className="tr-empty">
-            {onList.length ? `On for everyone: ${onList.join(', ')}.` : 'Everyone sees Contracting, Resources and Chat.'}
+            {onList.length ? `On for everyone: ${onList.join(', ')}.` : 'Everyone sees Home, Contracting, Resources and Chat.'}
             {onList.length && offList.length ? ` Off: ${offList.join(', ')}.` : ''}
             {' '}Someone with their own setting (Edit on their row) keeps it.
           </p>

@@ -13,6 +13,7 @@ import { fetchSolarSystems } from './data/solarSystems.js';
 import { fetchContractingSettings } from './data/contracting.js';
 import { setContractingInApp, setLicensingSystems } from './licensing.js';
 import { setAgencyName } from './lib/agency.js';
+import { applyBrand } from './lib/brand.js';
 import { forgetAll } from './data/live.js';
 
 // The client intake form (opened from a link sent to a client) loads only
@@ -172,6 +173,7 @@ function AccountApp() {
         setLicensingSystems(systems, data && data.solar_system_id);
         setContractingInApp(enabled && !(homeSystem && homeSystem.contracting === false), enabled);
         setAgencyName(homeSystem && homeSystem.email_name);
+        applyBrand(homeSystem);
         if (error) setProfileError('Could not load your profile. Try refreshing the page.');
         setProfile(data ? { ...data, _leads: leads, _systems: systems, _phone: phone } : null);
         setProfileLoading(false);

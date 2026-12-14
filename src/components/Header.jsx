@@ -1,6 +1,6 @@
 // The top bar and the Your account sheet.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bell, CalendarClock, CalendarDays, ChevronDown, LifeBuoy, LogOut, Plus, ShieldCheck, Tv, UserPlus, UserRound, X } from 'lucide-react';
+import { Bell, CalendarClock, CalendarDays, ChevronDown, LifeBuoy, LogOut, Moon, Plus, ShieldCheck, Tv, UserPlus, UserRound, X } from 'lucide-react';
 import { createInvite } from '../invites.js';
 import { fetchMyOnboarding, onboardingDay, setOnboardingVisibility, shouldShowOnboarding } from '../onboarding.js';
 import { isNativeApp, PUBLIC_SITE_URL } from '../native.js';
@@ -13,6 +13,8 @@ import { avatarUrl, removeAllMyAvatarFiles } from '../data/avatars.js';
 import { InviteShare } from './invites.jsx';
 import { ProfilePhoto } from './profilePhoto.jsx';
 import { hasTool, isGalaxyAdmin, roleLabel } from '../lib/roles.js';
+import { brand } from '../lib/brand.js';
+import { setTheme, theme } from '../lib/theme.js';
 import { askConfirm } from './confirm.jsx';
 import { ConnectionsSheet, presentsForTeam } from './connections.jsx';
 import { NotificationsSheet } from './notifications.jsx';
@@ -75,7 +77,7 @@ export function Header({ user, nav, search, onNew, chat }) {
     <>
     <header className={`tr-header ${nav ? 'tr-header-with-nav' : ''}`}>
       <div className={`tr-header-row ${tight ? 'tr-header-tight' : ''}`} ref={rowRef}>
-        <div className="tr-brand"><ShieldCheck size={20} /> <span>Pace<em>Ledger</em></span></div>
+        <Brand />
         {search || null}
         <div className="tr-header-user">
           {chat || null}
@@ -127,6 +129,8 @@ function AccountMenu({ user, onProfile, onConnections, onNotifications }) {
     return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', key); clearTimeout(t); };
   }, [open]);
   items.current = [];
+  const [dark, setDark] = useState(() => theme() === 'dark');
+  useEffect(() => { const on = e => setDark(e.detail === 'dark'); window.addEventListener('paceledger:theme', on); return () => window.removeEventListener('paceledger:theme', on); }, []);
   const item = (label, Icon, onClick, extra = {}) => (
     <button type="button" role="menuitem" className={`tr-acct-item ${extra.danger ? 'tr-acct-item-danger' : ''}`} ref={el => items.current.push(el)}
       onClick={() => { setOpen(false); onClick(); }}>
@@ -156,6 +160,9 @@ function AccountMenu({ user, onProfile, onConnections, onNotifications }) {
           {hasTool(user, 'calendar') ? item('Calendar & Zoom', CalendarDays, onConnections) : null}
           {hasTool(user, 'calendar') && presentsForTeam(user) ? item('Schedule availability', CalendarClock, () => window.dispatchEvent(new Event('paceledger:edit-presenting-hours'))) : null}
           {hasTool(user, 'today') && !isNativeApp() ? item('Office TV', Tv, () => window.location.assign('/tv')) : null}
+          <button type="button" role="menuitemcheckbox" aria-checked={dark} className="tr-acct-item" ref={el => items.current.push(el)} onClick={() => setTheme(dark ? 'light' : 'dark')}>
+            <Moon size={16} aria-hidden="true" /><span>Dark mode</span><span className={`tr-acct-switch ${dark ? 'tr-acct-switch-on' : ''}`} aria-hidden="true" />
+          </button>
           <a role="menuitem" className="tr-acct-item" ref={el => items.current.push(el)} href={`${PUBLIC_SITE_URL}/support.html`} target="_blank" rel="noopener noreferrer" onClick={() => setOpen(false)}>
             <LifeBuoy size={16} aria-hidden="true" /><span>Help &amp; support</span>
           </a>
@@ -458,6 +465,18 @@ export function AccountSheet({ user, focusName = false, onClose, onConnections =
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+// The header's brand: the solar system's own (Fides), or PaceLedger's.
+function Brand() {
+  const b = brand();
+  if (!b) return <div className="tr-brand"><ShieldCheck size={20} /> <span>Pace<em>Ledger</em></span></div>;
+  return (
+    <div className="tr-brand tr-brand-own" aria-label={b.title}>
+      <img className="tr-brand-logo" src={b.logo} alt="" aria-hidden="true" />
+      <span className="tr-brand-name" aria-hidden="true"><b>{b.name.toUpperCase()}</b><small>{b.sub}</small></span>
     </div>
   );
 }

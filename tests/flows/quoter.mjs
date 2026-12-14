@@ -67,7 +67,7 @@ const rows = page => page.locator('.tr-q-list > .tr-q-row');
 try {
   // ---- 1. An EFS agent: Contracting, the Quoter and Resources ----
   let page = await open(ELLIS);
-  await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
   const nav = await text(page, 'header');
   ok(/Contracting/.test(nav) && /Quoter/.test(nav) && /Resources/.test(nav), 'tabs: Contracting, Quoter, Resources');
   ok(!/\bToday\b|\bClients\b|\bCalendar\b|\bGrowth\b/.test(nav), 'no activity tools: ' + nav);

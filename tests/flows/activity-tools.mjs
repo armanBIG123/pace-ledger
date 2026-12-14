@@ -78,12 +78,16 @@ const navText = page => page.locator('header').innerText();
 try {
   // ---- 1. A BHB advisor: Contracting, Resources and Chat only ----
   let page = await open(LEE);
-  await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
   const nav = await navText(page);
   ok(/Contracting/.test(nav) && /Resources/.test(nav), 'tabs: Contracting and Resources');
   ok(!/\bToday\b|\bClients\b|\bCalendar\b|\bGrowth\b/.test(nav), 'no Today, Clients, Calendar or Growth: ' + nav.replace(/\s+/g, ' '));
   ok(await page.locator('header input[type=search], header .tr-search').count() === 0, 'no search box');
-  ok(new URL(page.url()).pathname === '/contracting', 'opens on /contracting');
+  ok(new URL(page.url()).pathname === '/home', 'opens on Home (/home)');
+  ok(/Contract(ing)? week/.test(await page.locator('.tr-home').innerText()), 'MegaPhone announcements show on Home');
+  await page.getByRole('button', { name: 'Contracting', exact: true }).first().click();
+  await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
+  ok(new URL(page.url()).pathname === '/contracting', 'Contracting at /contracting');
   const body = await page.locator('.tr-my-contracting').innerText();
   ok(/Contract(ing)? week/.test(body), 'MegaPhone announcements show on Contracting');
   ok(/NPN|license|Licensing/i.test(body), 'their licensing and contracting steps');
@@ -106,20 +110,20 @@ try {
   ok(/\/chat/.test(new URL(page.url()).pathname), 'Chat opens');
   ok(errorsOk(page), 'no errors');
   await page.close();
-  // an old link to Clients lands on Contracting
+  // an old link to Clients lands on Home
   page = await open(LEE, base(), { path: '/clients' });
-  await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
-  ok(new URL(page.url()).pathname === '/contracting', '/clients → /contracting');
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
+  ok(new URL(page.url()).pathname === '/home', '/clients → /home');
   await page.close();
   // phone
   page = await open(LEE, base(), { width: 390, height: 844, mobile: true });
-  await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
   await shot(page, `${SHOTS}/02-bhb-advisor-phone.png`);
   await page.close();
 
   // ---- 2. A BHB Super Manager: also Manage Team, can't flip the switches ----
   page = await open(ZOE);
-  await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
   ok(/Manage Team/.test(await navText(page)) && !/Today/.test(await navText(page)), 'a Super Manager without the tools: Contracting, Resources, Manage Team');
   await page.locator('header button:visible', { hasText: /^Manage Team$/ }).first().click();
   await page.locator('.tr-manage-table').waitFor();
@@ -144,12 +148,12 @@ try {
   await page.locator('button:visible', { hasText: /Big Huge Business/ }).first().click();
   await page.waitForTimeout(800);
   ok(await page.locator('.tr-manage-table tbody tr', { hasText: 'Activity tools off' }).count() === 3, 'on the BHB tab all three show tools off');
-  ok(/Tools in Big Huge Business/.test(await page.locator('.tr-sys-tools').innerText()) && /Everyone sees Contracting, Resources and Chat/.test(await page.locator('.tr-sys-tools').innerText()), "BHB's tools, at the top");
+  ok(/Tools in Big Huge Business/.test(await page.locator('.tr-sys-tools').innerText()) && /Everyone sees Home, Contracting, Resources and Chat/.test(await page.locator('.tr-sys-tools').innerText()), "BHB's tools, at the top");
   await page.getByRole('button', { name: 'Edit Lee Tran' }).click();
   await page.waitForSelector('#tr-edit-person-title');
   const clients = page.getByRole('switch', { name: 'Clients' });
   ok(!(await clients.isDisabled()) && !(await clients.isChecked()), 'a super admin can flip them; they start off');
-  ok(/With these off, Lee sees Contracting, Resources and Chat/.test(await page.locator('.tr-ep-tools').innerText()), 'says what off means');
+  ok(/With these off, Lee sees Home, Contracting, Resources and Chat/.test(await page.locator('.tr-ep-tools').innerText()), 'says what off means');
   await page.locator('.tr-ep-tool', { hasText: 'Clients' }).locator('.tr-switch').click();   // what a person clicks: the track
   await page.locator('.tr-ep-tool', { hasText: 'Calendar' }).locator('.tr-switch').click();
   ok(await clients.isChecked() && await page.getByRole('switch', { name: 'Calendar' }).isChecked(), 'clicking turns them on');
@@ -193,7 +197,7 @@ try {
   const tabs = await navText(page);
   ok(/Clients/.test(tabs) && /Calendar/.test(tabs) && /Contracting/.test(tabs) && /Resources/.test(tabs), 'Clients, Calendar, Contracting, Resources: ' + tabs.replace(/\s+/g, ' '));
   ok(!/\bToday\b|\bGrowth\b/.test(tabs), 'no Today or Growth');
-  ok(new URL(page.url()).pathname === '/clients', 'opens on Clients (Today is off)');
+  ok(new URL(page.url()).pathname === '/home' && await page.locator('.tr-home').count() === 1, 'opens on Home (Today is off)');
   ok(await page.locator('header .tr-search, header input[type=search]').count() > 0, 'search is back (Clients is on)');
   await page.getByRole('button', { name: /^New$/ }).first().click();
   ok(/Log an appointment/.test(await page.locator('.tr-new-menu').innerText()) && !/Start a challenge/.test(await page.locator('.tr-new-menu').innerText()), '+ New: log an appointment again');
