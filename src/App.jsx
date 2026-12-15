@@ -14,6 +14,7 @@ import { fetchContractingSettings } from './data/contracting.js';
 import { setContractingInApp, setLicensingSystems } from './licensing.js';
 import { setAgencyName } from './lib/agency.js';
 import { applyBrand } from './lib/brand.js';
+import { setSiteAddresses } from './native.js';
 import { forgetAll } from './data/live.js';
 
 // The client intake form (opened from a link sent to a client) loads only
@@ -140,7 +141,7 @@ function AccountApp() {
     } catch { /* ignore */ }
     if (want && forUser && forUser !== session.user.id) {
       // Signed in here as someone else — don't attach their calendar to the wrong person.
-      setConnectionBanner({ type: 'error', message: "You're signed in here with a different PaceLedger account than in the app. Log out, sign in with the same account, then connect again." });
+      setConnectionBanner({ type: 'error', message: "You're signed in here with a different PaceLedger account than the one you connected from. Log out, sign in with the same account, then connect again." });
       return;
     }
     if (want === 'google') connectGoogleCalendar();
@@ -154,6 +155,8 @@ function AccountApp() {
     if (!userId) {
       setProfile(null);
       fetchedForUserId.current = null;
+      applyBrand(null);
+      setSiteAddresses([], null);
       return;
     }
     if (fetchedForUserId.current === userId) return; // same person, already loaded — do nothing
@@ -174,6 +177,7 @@ function AccountApp() {
         setContractingInApp(enabled && !(homeSystem && homeSystem.contracting === false), enabled);
         setAgencyName(homeSystem && homeSystem.email_name);
         applyBrand(homeSystem);
+        setSiteAddresses(systems, data && data.solar_system_id);
         if (error) setProfileError('Could not load your profile. Try refreshing the page.');
         setProfile(data ? { ...data, _leads: leads, _systems: systems, _phone: phone } : null);
         setProfileLoading(false);

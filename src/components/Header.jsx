@@ -1,9 +1,9 @@
 // The top bar and the Your account sheet.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Bell, CalendarClock, CalendarDays, ChevronDown, LifeBuoy, LogOut, Moon, Plus, ShieldCheck, Tv, UserPlus, UserRound, X } from 'lucide-react';
+import { Bell, CalendarClock, CalendarDays, ChevronDown, LifeBuoy, LogOut, Moon, Plus, Tv, UserPlus, UserRound, X } from 'lucide-react';
 import { createInvite } from '../invites.js';
 import { fetchMyOnboarding, onboardingDay, setOnboardingVisibility, shouldShowOnboarding } from '../onboarding.js';
-import { isNativeApp, PUBLIC_SITE_URL } from '../native.js';
+import { connectLeavesPage, isNativeApp, PUBLIC_SITE_URL } from '../native.js';
 import { disconnectZoom, fetchZoomConnectionStatus, startZoomConnect } from '../data/integrations.js';
 import { deleteMyAccount, signOut } from '../data/auth.js';
 import { fetchMyLicensing, fetchMyPhone, setMyPhone, updateMyProfile } from '../data/team.js';
@@ -13,7 +13,7 @@ import { avatarUrl, removeAllMyAvatarFiles } from '../data/avatars.js';
 import { InviteShare } from './invites.jsx';
 import { ProfilePhoto } from './profilePhoto.jsx';
 import { hasTool, isGalaxyAdmin, roleLabel } from '../lib/roles.js';
-import { brand } from '../lib/brand.js';
+import { BrandMark } from './brandMark.jsx';
 import { setTheme, theme } from '../lib/theme.js';
 import { askConfirm } from './confirm.jsx';
 import { ConnectionsSheet, presentsForTeam } from './connections.jsx';
@@ -273,7 +273,7 @@ function ZoomAccountRow() {
       </div>
       {st.connected
         ? <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={disconnect} disabled={busy}>Disconnect</button>
-        : <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" onClick={() => { if (!isNativeApp()) setBusy(true); startZoomConnect(load); }} disabled={busy}>{busy ? 'Opening…' : 'Connect'}</button>}
+        : <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" onClick={() => { if (connectLeavesPage()) setBusy(true); startZoomConnect(load); }} disabled={busy}>{busy ? 'Opening…' : 'Connect'}</button>}
     </div>
   );
 }
@@ -470,13 +470,4 @@ export function AccountSheet({ user, focusName = false, onClose, onConnections =
 }
 
 // The header's brand: the solar system's own (Fides), or PaceLedger's.
-function Brand() {
-  const b = brand();
-  if (!b) return <div className="tr-brand"><ShieldCheck size={20} /> <span>Pace<em>Ledger</em></span></div>;
-  return (
-    <div className="tr-brand tr-brand-own" aria-label={b.title}>
-      <img className="tr-brand-logo" src={b.logo} alt="" aria-hidden="true" />
-      <span className="tr-brand-name" aria-hidden="true"><b>{b.name.toUpperCase()}</b><small>{b.sub}</small></span>
-    </div>
-  );
-}
+const Brand = () => <BrandMark />;

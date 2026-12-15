@@ -6,24 +6,26 @@
 // Uses the same Resend setup as send-appointment-invite:
 //   RESEND_API_KEY      — from resend.com -> API Keys
 //   INVITE_FROM_EMAIL   — e.g. "PaceLedger <invites@big-pace-ledger.com>"
-//   APP_URL             — https://big-pace-ledger.com (the link's address)
+//   APP_URL             — https://big-pace-ledger.com (the link's address; a
+//                         solar system with its own address uses that, see
+//                         solar_systems.app_url)
 //
 // Security: the link is loaded server-side and must have been made by the
 // signed-in caller (or they're a super admin), and must still be unused and
-// unexpired. The sign-up address is built here from APP_URL and the stored
-// token — never taken from the browser. Limits: one send per link per
+// unexpired. The sign-up address is built here from the solar system's
+// address (or APP_URL) and the stored token — never taken from the browser. Limits: one send per link per
 // minute, 5 sends per link, and 20 links emailed per person per day.
 //
 // Deploy with: supabase functions deploy send-recruit-invite
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { siteUrlForSystem } from '../_shared/env.ts';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY')!;
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY') || '';
 const INVITE_FROM_EMAIL = Deno.env.get('INVITE_FROM_EMAIL') || '';
-const APP_URL = (Deno.env.get('APP_URL') || 'https://big-pace-ledger.com').replace(/\/+$/, '');
 
 // The email holds a sign-up link, which must never land in a browser cache.
 const CORS_HEADERS = {
@@ -90,7 +92,14 @@ Deno.serve(async (req: Request) => {
 
     const inviterName = me?.display_name || 'Your recruiter';
     const replyTo = me?.email || userData.user.email || undefined;
-    const link = `${APP_URL}/?join=${inv.token}`;
+    // The address of the solar system they'll join (a Super Manager invite
+    // names it; otherwise it's their upline's): Fides' portal for Fides.
+    let joinSystem = inv.solar_system_id || null;
+    if (!joinSystem) {
+      const { data: up } = await admin.from('profiles').select('solar_system_id').eq('id', inv.upline_id).maybeSingle();
+      joinSystem = (up && up.solar_system_id) || null;
+    }
+    const link = `${await siteUrlForSystem(admin, joinSystem)}/?join=${inv.token}`;
     const first = String(inv.invitee_name || '').trim().split(/\s+/)[0];
     const expires = new Date(inv.expires_at).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'long', day: 'numeric', year: 'numeric' });
     const subject = `${inviterName} invited you to join their team on PaceLedger`;

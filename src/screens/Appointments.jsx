@@ -5,7 +5,7 @@
 // ./appointments/.
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, ChevronDown, ChevronRight, Download, Plus, Search, X } from 'lucide-react';
-import { isNativeApp } from '../native.js';
+import { connectLeavesPage } from '../native.js';
 import { DATE_SET_OPTIONS, WEEKLY_TOTAL_TARGET, dateSetMeta } from '../lib/pace.js';
 import { addMinutesToDateTime, addMinutesToTime, apptEndMs, apptStartMs, fmtApptDateTime, shiftWeekStr, todayStr, weekStartOf } from '../lib/dates.js';
 import { downloadCSV } from '../lib/format.js';
@@ -161,7 +161,7 @@ export function MyAppointmentsBody({ user, prefillData, onPrefillConsumed, initi
   // (Phone reminders re-sync on their own after any saved change: reminders.jsx.)
 
   async function handleZoomConnect() {
-    if (!isNativeApp()) setZoomConnecting(true);
+    if (connectLeavesPage()) setZoomConnecting(true);
     await startZoomConnect(() => refresh());
   }
 

@@ -1,12 +1,17 @@
 // Log in, sign up (from an invitation link) and reset password.
 import { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, LogIn, ShieldCheck, UserPlus } from 'lucide-react';
+import { Eye, EyeOff, LogIn, UserPlus } from 'lucide-react';
 import { supabase } from '../supabaseClient.js';
 import { fetchInvitePreview } from '../invites.js';
 import { isNativeApp, PUBLIC_SITE_URL } from '../native.js';
 import { readJoinToken } from '../data/auth.js';
 import { tidyName } from '../lib/names.js';
 import { Shell, Spinner } from '../components/ui.jsx';
+import { BrandMark } from '../components/brandMark.jsx';
+import { brand } from '../lib/brand.js';
+
+// Handed off from Fides' portal (or the phone app) to connect Google or Zoom here.
+const pendingConnect = () => { try { return new URLSearchParams(window.location.search).get('connect') || sessionStorage.getItem('pl_pending_connect') || ''; } catch { return ''; } };
 
 export function AuthScreen() {
   const [joinToken] = useState(readJoinToken);
@@ -124,8 +129,9 @@ export function AuthScreen() {
     <Shell>
       <div className="tr-auth-wrap">
         <div className="tr-auth-card" onKeyDown={handleKeyDown}>
-          <div className="tr-brand tr-brand-center"><ShieldCheck size={22} /> <span>Pace<em>Ledger</em></span></div>
-          <p className="tr-auth-sub">{canSignUp ? 'You\'ve been invited to PaceLedger. Create your account to get started.' : 'Appointment-setting pace tracking for advisors and managers.'}</p>
+          <BrandMark center size={22} />
+          <p className="tr-auth-sub">{canSignUp ? `You've been invited to ${brand() ? `${brand().title}'s agent portal` : 'PaceLedger'}. Create your account to get started.` : brand() ? `The agent portal for ${brand().title}.` : 'Appointment-setting pace tracking for advisors and managers.'}</p>
+          {pendingConnect() ? <p className="tr-auth-note" role="status">Sign in to finish connecting {pendingConnect() === 'zoom' ? 'Zoom' : 'Google Calendar'}. Use the same account as before.</p> : null}
           {canSignUp && (
             <div className="tr-tabs">
               <button className={`tr-tab ${mode === 'signup' ? 'tr-tab-active' : ''}`} onClick={() => { setMode('signup'); setError(''); setNotice(''); }}>Create account</button>
@@ -179,7 +185,7 @@ export function AuthScreen() {
               {busy ? 'Please wait…' : mode === 'login' ? <><LogIn size={16} /> Log in</> : <><UserPlus size={16} /> Create account</>}
             </button>
             {!canSignUp && (
-              <p className="tr-auth-invite-note">New to PaceLedger? Accounts are by invitation only. Ask the person recruiting you for your sign-up link.</p>
+              <p className="tr-auth-invite-note">New to {brand() ? brand().title : 'PaceLedger'}? Accounts are by invitation only. Ask the person recruiting you for your sign-up link.</p>
             )}
           </div>
           )}
@@ -211,7 +217,7 @@ export function ResetPasswordScreen({ onDone }) {
     <Shell>
       <div className="tr-auth-wrap">
         <div className="tr-auth-card" onKeyDown={handleKeyDown}>
-          <div className="tr-brand tr-brand-center"><ShieldCheck size={22} /> <span>Pace<em>Ledger</em></span></div>
+          <BrandMark center size={22} />
           <p className="tr-auth-sub">Set a new password for your account.</p>
           <div className="tr-auth-form">
             <label className="tr-field">

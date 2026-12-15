@@ -1,6 +1,7 @@
 // Recruit sign-up links: share, copy or email them.
 import { useEffect, useState } from 'react';
 import { Check, Copy, Mail, UserPlus } from 'lucide-react';
+import { brand } from '../lib/brand.js';
 import { buildInviteLink, createInvite, emailInvite, fetchInviteForAppointment, fetchInviteForPerson, inviteState } from '../invites.js';
 import { isNativeApp, shareOrCopy } from '../native.js';
 import { fmtSentStamp } from '../lib/dates.js';
@@ -28,11 +29,13 @@ export function InviteShare({ invite, recruitName, defaultEmail, leads = '' }) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(invite.emailed_to ? { to: invite.emailed_to, at: invite.emailed_at } : null);
   const [emailErr, setEmailErr] = useState('');
-  const link = buildInviteLink(invite.token);
+  const link = buildInviteLink(invite.token, invite.solar_system_id);
   const first = (recruitName || '').trim().split(' ')[0];
+  // Joining your team: your solar system's name when it has its own brand (Fides).
+  const appName = !leads && brand() ? brand().title : 'PaceLedger';
   const message = leads
     ? `Hey ${first || 'there'}! Here's your personal link to create your PaceLedger account. It's set up for you to lead ${leads} as its Super Manager: ${link}`
-    : `Hey ${first || 'there'}! Here's your personal link to create your PaceLedger account. It's already set up to put you on my team: ${link}`;
+    : `Hey ${first || 'there'}! Here's your personal link to create your ${appName} account. It's already set up to put you on my team: ${link}`;
   async function copy(kind) {
     const res = await shareOrCopy(kind === 'link' ? { url: link, title: 'PaceLedger sign-up link' } : { text: message });
     if (res === 'copied') {

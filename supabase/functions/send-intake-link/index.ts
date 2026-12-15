@@ -25,7 +25,7 @@
 // It uses ../_shared, so it can't be pasted into the Supabase editor.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { APP_URL, SERVICE_ROLE_KEY, SUPABASE_URL } from '../_shared/env.ts';
+import { SERVICE_ROLE_KEY, siteUrl, SUPABASE_URL } from '../_shared/env.ts';
 // The email holds a personal link, which must never land in a browser
 // cache: the shared replies are never cached.
 import { json, preflight } from '../_shared/http.ts';
@@ -63,11 +63,14 @@ Deno.serve(async (req: Request) => {
     if (form.advisor_id !== userId && me?.role !== 'super_admin' && !(me?.role === 'super_manager' && sameSystem)) {
       return json({ sent: false, error: 'not_found' }, 404);
     }
-    // The advisor's agency (their solar system), or Big Insurance Network.
+    // The advisor's agency (their solar system), or Big Insurance Network,
+    // and its web address for the link (Fides: its portal).
     let AGENCY = DEFAULT_AGENCY;
+    let SITE = siteUrl(null);
     if (owner?.solar_system_id) {
-      const { data: sys } = await admin.from('solar_systems').select('email_name').eq('id', owner.solar_system_id).maybeSingle();
+      const { data: sys } = await admin.from('solar_systems').select('email_name, app_url').eq('id', owner.solar_system_id).maybeSingle();
       if (sys?.email_name) AGENCY = sys.email_name;
+      SITE = siteUrl(sys?.app_url);
     }
     if (form.status === 'submitted') return json({ sent: false, error: 'already_received' });
     if ((form.email_send_count || 0) >= PER_FORM_CAP) return json({ sent: false, error: 'form_limit' });
@@ -107,7 +110,7 @@ Deno.serve(async (req: Request) => {
     const advisorName = me?.display_name || form.advisor_name || 'Your advisor';
     const advisorFirst = String(advisorName).trim().split(/\s+/)[0];
     const replyTo = me?.email || authUser.email || undefined;
-    const link = `${APP_URL}/?intake=${form.token}`;
+    const link = `${SITE}/?intake=${form.token}`;
     const first = String(form.client_name || '').trim().split(/\s+/)[0];
     const why = meeting
       ? `Before we meet on ${meeting}, could you fill in this short form?`
