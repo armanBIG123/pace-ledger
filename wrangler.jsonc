@@ -1,8 +1,14 @@
 {
   "name": "pace-ledger",
   "compatibility_date": "2026-08-13",
+  // Only the page itself goes through the Worker, which puts each address's
+  // own title and share image in it (worker/index.js). Every other file is
+  // served straight from dist/.
+  "main": "worker/index.js",
   "assets": {
     "directory": "dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/", "/index.html"]
   }
 }
