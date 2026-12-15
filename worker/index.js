@@ -9,7 +9,7 @@
 
 export const SITES = {
   'portal.fidesinsurancegroup.com': {
-    title: 'Fides Insurance Group · Agent Portal',
+    title: 'FIG Agent Portal',
     siteName: 'Fides Insurance Group',
     description: 'Sign in to the Fides Insurance Group agent portal: your licensing, contracting, quotes and team in one place.',
     image: '/brands/fides-og.png', imageWidth: 1200, imageHeight: 630, imageAlt: 'Fides Insurance Group agent portal',
@@ -29,7 +29,11 @@ export const DEFAULT_SITE = {
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // The <head> lines for one address. og:url is the bare address, never the
-// link that was shared (an invite link carries a sign-up token).
+// link that was shared (an invite link carries a sign-up token). Apple's
+// previews want og:title short and without the site name or a separator
+// ("Name · Page"); the site name goes in og:site_name. The app-title tags
+// name the page when it's saved to a home screen, and leave Messages nothing
+// else to guess from.
 export function headFor(hostname, origin) {
   const s = SITES[hostname] || DEFAULT_SITE;
   const big = s.imageWidth > s.imageHeight;
@@ -37,6 +41,8 @@ export function headFor(hostname, origin) {
     `<title>${esc(s.title)}</title>`,
     `<meta name="description" content="${esc(s.description)}" />`,
     `<meta name="theme-color" content="${esc(s.themeColor)}" />`,
+    `<meta name="application-name" content="${esc(s.title)}" />`,
+    `<meta name="apple-mobile-web-app-title" content="${esc(s.title)}" />`,
     `<meta property="og:type" content="website" />`,
     `<meta property="og:site_name" content="${esc(s.siteName)}" />`,
     `<meta property="og:title" content="${esc(s.title)}" />`,
