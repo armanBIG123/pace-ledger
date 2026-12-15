@@ -31,11 +31,12 @@ const SUITES = {
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/carriers-extra.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'),
     M('supabase/migrations/20261210170000_tool_switches.sql'), M('supabase/migrations/20261211170000_fides_insurance_group.sql'),
     M('supabase/migrations/20261211170000_fides_insurance_group.sql')], test: S('fides.sql') },
-  // The Contracting desk migration runs twice: it must be safe to run again.
+  // The Contracting desk migrations run twice: they must be safe to run again.
   desk: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/carriers-extra.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'),
     M('supabase/migrations/20261210170000_tool_switches.sql'), M('supabase/migrations/20261211170000_fides_insurance_group.sql'),
-    M('supabase/migrations/20261214170000_contracting_desk.sql'), M('supabase/migrations/20261214170000_contracting_desk.sql')], test: S('desk.sql') },
+    M('supabase/migrations/20261214170000_contracting_desk.sql'), M('supabase/migrations/20261214170000_contracting_desk.sql'),
+    M('supabase/migrations/20261215170000_desk_agent_details.sql'), M('supabase/migrations/20261215170000_desk_agent_details.sql')], test: S('desk.sql') },
   // The solar system addresses migration runs twice: it must be safe to run again.
   addresses: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/carriers-extra.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'),

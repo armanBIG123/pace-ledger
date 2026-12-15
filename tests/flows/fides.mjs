@@ -52,13 +52,13 @@ const base = () => ({
     { user_id: PAT.id, carrier: 'Corebridge', status: 'requested', note: null, updated_at: daysAgo(3) },
     { user_id: PAT.id, carrier: 'CICA', status: 'declined', note: 'Prior decline in 2024', updated_at: daysAgo(4) },
   ],
-  desk_notes: [],
+  desk_notes: [], agent_business: [], carrier_terms: [],
   org_directory: [], audit_log: [], documents: [], important_links: [], person_flags: [], entity_profiles: [], entity_checks: [], quoter_data: [],
   announcements: [{ id: 'an-1', title: 'Welcome to Fides', body: 'Your contracting team is here to help.', created_at: '2026-12-10T15:00:00Z', created_by: DANA.id, created_by_name: 'Dana Whitfield',
     starts_at: '2026-12-10T15:00:00Z', ends_at: '2099-01-01T00:00:00Z', ended_at: null, must_confirm: false }],
 });
 // The desk's functions, worked out from the mock database the way the
-// migration does (20261214170000_contracting_desk.sql).
+// migrations do (20261214170000_contracting_desk.sql, 20261215170000_desk_agent_details.sql).
 const SETUP = `window.__PL_SETUP = function (PL) {
   const me = () => PL.db.profiles.find(p => p.id === PL.user.id);
   const sysOf = id => PL.db.solar_systems.find(s => s.id === id);
@@ -75,10 +75,38 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     const lp = { ...(PL.db.licensing_progress.find(r => r.user_id === id) || {}) }; delete lp.user_id;
     const dn = (PL.db.desk_notes || []).find(r => r.user_id === id);
     const c = (PL.db.person_contacts || []).find(r => r.user_id === id);
+    const ab = (PL.db.agent_business || []).find(r => r.user_id === id) || {};
     return { id: p.id, name: p.display_name, email: p.email, role: p.role, joined: p.created_at, manager: m ? m.display_name : null, phone: c ? c.phone : null, npn: p.npn || null,
+      corp_name: ab.corp_name || null, ein: ab.ein || null,
       numbers: p.carrier_writing_numbers || {}, progress: lp,
       requests: Object.fromEntries(PL.db.carrier_requests.filter(r => r.user_id === id).map(r => [r.carrier, { status: r.status, note: r.note, at: r.updated_at }])),
+      terms: Object.fromEntries((PL.db.carrier_terms || []).filter(r => r.user_id === id).map(r => [r.carrier, { pct: r.comp_pct, level: r.level, office_status: r.office_status, at: r.updated_at }])),
       note: dn ? dn.note : null, note_at: dn ? dn.updated_at : null };
+  };
+  const putBusiness = (id, c) => {
+    const cur = (PL.db.agent_business || []).find(r => r.user_id === id) || { user_id: id, corp_name: null, ein: null };
+    const next = { ...cur };
+    if ('corp_name' in c) { const v = String(c.corp_name || '').split(' ').filter(Boolean).join(' '); if (v && (v.length < 2 || v.length > 120)) throw new Error('bad_corp'); next.corp_name = v || null; }
+    if ('ein' in c) { const d = String(c.ein || '').replace(/[^0-9]/g, ''); if (d && d.length !== 9) throw new Error('bad_ein'); next.ein = d ? d.slice(0, 2) + '-' + d.slice(2) : null; }
+    PL.db.agent_business = (PL.db.agent_business || []).filter(r => r.user_id !== id);
+    if (next.corp_name || next.ein) PL.db.agent_business.push(next);
+    return next;
+  };
+  PL.rpc.pl_my_business = a => { const n = putBusiness(PL.user.id, a.p_changes || {}); return { corp_name: n.corp_name, ein: n.ein }; };
+  PL.rpc.pl_desk_terms = a => {
+    const p = PL.db.profiles.find(x => x.id === a.p_user);
+    if (!p || !deskOk(p.solar_system_id)) throw new Error('not_allowed');
+    if (!(sysOf(p.solar_system_id).writing_carriers || []).includes(a.p_carrier)) throw new Error('bad_carrier');
+    const t = a.p_terms || {};
+    const cur = (PL.db.carrier_terms || []).find(r => r.user_id === p.id && r.carrier === a.p_carrier) || { user_id: p.id, carrier: a.p_carrier, comp_pct: null, level: null, office_status: null };
+    const next = { ...cur, updated_at: new Date().toISOString() };
+    if ('pct' in t) { const v = String(t.pct || '').replace('%', '').trim(); if (v && (!/^[0-9]{1,3}([.][0-9]{1,2})?$/.test(v) || +v > 200)) throw new Error('bad_pct'); next.comp_pct = v ? +v : null; }
+    if ('level' in t) next.level = String(t.level || '').trim() || null;
+    if ('office_status' in t) next.office_status = String(t.office_status || '').trim() || null;
+    PL.db.carrier_terms = (PL.db.carrier_terms || []).filter(r => !(r.user_id === p.id && r.carrier === a.p_carrier));
+    if (next.comp_pct !== null || next.level || next.office_status) PL.db.carrier_terms.push(next);
+    PL.deskTerms = (PL.deskTerms || []).concat([a]);
+    return row(p.id);
   };
   PL.rpc.pl_desk_board = a => {
     if (!deskOk(a.p_system)) throw new Error('not_allowed');
@@ -110,6 +138,7 @@ const SETUP = `window.__PL_SETUP = function (PL) {
       lp.profile_submitted_on = c.profile_submitted_on;
     }
     if ('note' in c) { PL.db.desk_notes = (PL.db.desk_notes || []).filter(r => r.user_id !== p.id); if (c.note) PL.db.desk_notes.push({ user_id: p.id, note: c.note, updated_at: new Date().toISOString() }); }
+    if ('corp_name' in c || 'ein' in c) putBusiness(p.id, c);
     PL.deskUpdates = (PL.deskUpdates || []).concat([a]);
     return row(p.id);
   };
@@ -222,7 +251,12 @@ try {
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
   ok(/^contracting-FIDES-\d{4}-\d{2}-\d{2}\.csv$/.test(dl.suggestedFilename()), 'a CSV: ' + dl.suggestedFilename());
-  ok(/Agent,Email,Phone,Upline,Joined,NPN,Profile submitted,Where they are,Appointed,AFLAC,Corebridge/.test(csv) && /Pat Quinn,pat@example\.com,\(512\) 555-0147,Dana Whitfield,.*,12345678,.*,Waiting on carriers,1 of 6,AF-1001,Requested,,,Declined,/.test(csv), 'one row each, a column per carrier');
+  const lines = csv.trim().split(/\r?\n/);
+  ok(lines[0] === "Agent's name,Corporation name,Phone number,Email,NPN,EIN,Carrier,Upline,%,Level,Status (office use only),Carrier status (agent sees),Writing number,Where they are", 'the contracting sheet’s columns: ' + lines[0]);
+  const patLines = lines.filter(l => l.startsWith('Pat Quinn,'));
+  ok(patLines.length === 3 && /^Pat Quinn,,\(512\) 555-0147,pat@example\.com,12345678,,AFLAC,Dana Whitfield,,,,Appointed,AF-1001,Waiting on carriers$/.test(patLines[0])
+    && /,Corebridge,Dana Whitfield,,,,Requested,,/.test(patLines[1]) && /,CICA,Dana Whitfield,,,,Declined,,/.test(patLines[2]), 'Pat: a row per carrier with anything on it: ' + patLines.join(' / '));
+  ok(lines.filter(l => l.startsWith('Riley Park,')).length === 1 && /^Riley Park,,,riley@example\.com,,,,Dana Whitfield,/.test(lines.find(l => l.startsWith('Riley Park,'))), 'Riley: one row, no carrier yet');
 
   // ---- 4. Working Pat: a carrier appointed, another requested, a note ----
   await patRow.click();
@@ -249,6 +283,34 @@ try {
   await rna.getByRole('button', { name: 'Save' }).click();
   await page.waitForFunction(() => window.__PL.db.carrier_requests.some(r => r.carrier === 'Royal Neighbors of America' && r.status === 'requested' && r.note === 'Sent Dec 14'));
   ok(true, 'Royal Neighbors: requested, with a note for Pat');
+  // corporation and EIN
+  await page.locator('#tr-desk-ein').fill('12-34');
+  await panel.locator('form.tr-desk-field', { has: page.locator('#tr-desk-ein') }).getByRole('button', { name: 'Save' }).click();
+  ok(/An EIN is 9 digits, like 12-3456789\./.test(await text(page, '.tr-desk-agent .tr-error')), 'a short EIN: says so');
+  ok(await page.locator('#tr-desk-ein').inputValue() === '12-34' && (await page.locator('#tr-desk-ein').fill('123456789'), await page.locator('#tr-desk-ein').inputValue()) === '12-3456789', 'the EIN formats itself as it’s typed');
+  await panel.locator('form.tr-desk-field', { has: page.locator('#tr-desk-ein') }).getByRole('button', { name: 'Save' }).click();
+  await page.locator('.tr-desk-ein').waitFor();
+  ok(await text(page, '.tr-desk-ein') === '••-•••6789', 'saved, shown masked');
+  await page.getByRole('button', { name: 'Show the EIN' }).click();
+  ok(await text(page, '.tr-desk-ein') === '12-3456789', 'Show reveals it');
+  await page.locator('#tr-desk-corp').fill('Quinn Insurance Agency LLC');
+  await panel.locator('form.tr-desk-field', { has: page.locator('#tr-desk-corp') }).getByRole('button', { name: 'Save' }).click();
+  await page.waitForFunction(() => (window.__PL.db.agent_business[0] || {}).corp_name === 'Quinn Insurance Agency LLC');
+  ok(await page.evaluate(() => JSON.stringify(window.__PL.db.agent_business)) === JSON.stringify([{ user_id: 'f1f1f1f1-0000-4000-8000-000000000002', corp_name: 'Quinn Insurance Agency LLC', ein: '12-3456789' }]), 'corporation and EIN on file');
+  // a carrier's %, level and office-only status
+  ok(/the agent sees them/.test(await text(page, '.tr-desk-carrier-help')) && /office only/.test(await text(page, '.tr-desk-carrier-help')), 'says what the agent sees and what\'s office only');
+  const cica = panel.locator('.tr-desk-carrier', { hasText: 'CICA' });
+  await cica.getByLabel('CICA %').fill('250');
+  await cica.getByRole('button', { name: 'Save' }).click();
+  ok(/The % is a number from 0 to 200/.test(await cica.locator('.tr-error').innerText()), 'a % over 200: says so');
+  await cica.getByLabel('CICA %').fill('102.5');
+  await cica.getByLabel('CICA level').fill('Level 3');
+  await cica.getByLabel('CICA office status (office use only)').fill('Waiting on agent');
+  await cica.getByRole('button', { name: 'Save' }).click();
+  await page.waitForFunction(() => (window.__PL.db.carrier_terms || []).some(r => r.carrier === 'CICA' && r.comp_pct === 102.5 && r.level === 'Level 3' && r.office_status === 'Waiting on agent'));
+  ok(await page.evaluate(() => window.__PL.db.carrier_requests.some(r => r.carrier === 'CICA' && r.status === 'declined')), 'CICA: 102.5%, Level 3, waiting on agent; the status Pat sees stays declined');
+  ok(await page.evaluate(() => (window.__PL.deskCalls || []).every(c => c.p_carrier !== 'CICA')), 'saving only the office fields doesn’t touch the carrier status');
+  ok(await page.locator('#tr-desk-office-statuses option').count() >= 5, 'office status suggestions');
   await page.locator('#tr-desk-note').fill('Waiting on E&O certificate');
   await page.getByRole('button', { name: 'Save note' }).click();
   await page.locator('.tr-desk-saved').waitFor();
@@ -256,6 +318,15 @@ try {
   await shot(page, `${SHOTS}/06-desk-agent.png`);
   await page.getByRole('button', { name: 'Close' }).click();
   ok(/2\/6/.test(await patRow.innerText()), 'the list keeps up: 2/6');
+  ok(/Quinn Insurance Agency LLC · Under Dana Whitfield/.test(await patRow.innerText()), 'the corporation shows in the list');
+  await page.getByLabel('Find an agent').fill('quinn insurance');
+  ok((await page.locator('.tr-desk-who strong').allInnerTexts()).join() === 'Pat Quinn', 'search by corporation');
+  await page.getByLabel('Find an agent').fill('');
+  {
+    const [dl2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
+    const rowsOut = fs.readFileSync(await dl2.path(), 'utf8').trim().split(/\r?\n/).filter(l => l.startsWith('Pat Quinn,'));
+    ok(rowsOut.some(l => l === 'Pat Quinn,Quinn Insurance Agency LLC,(512) 555-0147,pat@example.com,12345678,12-3456789,CICA,Dana Whitfield,102.5%,Level 3,Waiting on agent,Declined,,Waiting on carriers'), 'the export: every column filled for CICA: ' + rowsOut.join(' / '));
+  }
 
   // ---- 5. Sam: NPN fixed, profile marked submitted ----
   await page.locator('.tr-desk-row', { hasText: 'Sam Ortiz' }).click();
@@ -294,6 +365,29 @@ try {
     page = await open(PAT, { db });
     await page.locator('.tr-home-ring').waitFor({ timeout: 15000 });
     ok(/2 of 6 carriers appointed · 1 in progress with the contracting team/.test(await text(page, '.tr-home-contracting')), 'Pat’s Home: 2 of 6, 1 in progress');
+    await page.close();
+  }
+  {
+    const db = base();
+    db.carrier_terms = [{ user_id: PAT.id, carrier: 'CICA', comp_pct: 102.5, level: 'Level 3', office_status: 'Waiting on agent', updated_at: new Date().toISOString() }];
+    page = await open(PAT, { db });
+    await page.goto(url + '/contracting');
+    const card = page.locator('.tr-business');
+    await card.waitFor({ timeout: 15000 });
+    ok(!/Waiting on agent|102\.5|Level 3/.test(await page.locator('.tr-main, main, body').first().innerText()), 'Pat never sees the office status, % or level');
+    ok(/Your corporation/.test(await card.innerText()) && await card.getByRole('button', { name: 'Add my corporation' }).count() === 1, 'Pat: “Your corporation”, optional');
+    await card.getByRole('button', { name: 'Add my corporation' }).click();
+    await card.getByLabel('Corporation name').fill('Quinn Insurance Agency LLC');
+    await card.getByLabel('EIN').fill('98 7654321');
+    ok(await card.getByLabel('EIN').inputValue() === '98-7654321', 'EIN formatted as typed');
+    await card.getByRole('button', { name: 'Save' }).click();
+    await card.getByRole('button', { name: 'Edit' }).waitFor();
+    ok(/Quinn Insurance Agency LLC/.test(await card.innerText()) && /••-•••4321/.test(await card.innerText()) && !/98-7654321/.test(await card.innerText()), 'saved: name, EIN masked');
+    await card.getByRole('button', { name: 'Show my EIN' }).click();
+    ok(/98-7654321/.test(await card.innerText()), 'Show reveals it');
+    ok(await page.evaluate(() => JSON.stringify(window.__PL.db.agent_business)) === JSON.stringify([{ user_id: 'f1f1f1f1-0000-4000-8000-000000000002', corp_name: 'Quinn Insurance Agency LLC', ein: '98-7654321' }]), 'on file for the desk');
+    await shot(page, `${SHOTS}/09-agent-corporation.png`);
+    ok(errorsOk(page), 'no errors');
     await page.close();
   }
 

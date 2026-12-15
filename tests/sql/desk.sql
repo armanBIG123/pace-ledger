@@ -88,3 +88,57 @@ select pg_temp.check((select count(*) = 1 from public.carrier_requests), 'Avery 
 select pg_temp.expect_error($$select * from public.desk_notes$$, 'permission denied');
 select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
 select pg_temp.check((select count(*) = 0 from public.carrier_requests), 'Jamie can''t read Avery''s');
+
+\echo == 6 corporation name and EIN
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.expect_error($$select public.pl_desk_update('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '{"ein":"12-345"}')$$, 'bad_ein');
+select pg_temp.expect_error($$select public.pl_desk_update('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '{"corp_name":"A"}')$$, 'bad_corp');
+select pg_temp.check((select r ->> 'corp_name' = 'Stone Insurance Agency LLC' and r ->> 'ein' = '12-3456789'
+  from public.pl_desk_update('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '{"corp_name":"  Stone   Insurance Agency LLC ","ein":"123456789"}') r), 'the desk adds a corporation and EIN (tidied)');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where action = 'Contracting desk' and target_name = 'Avery Stone' and details = 'corporation name updated, EIN updated')
+  and not exists (select 1 from public.audit_log where coalesce(details, '') || coalesce(reason, '') ~ '3456789'), 'logged, without the EIN');
+set role authenticated;
+select pg_temp.check((select e ->> 'ein' from jsonb_array_elements(public.pl_desk_board(:'fides')) e where e ->> 'name' = 'Avery Stone') = '12-3456789', 'on the board');
+select public.pl_desk_update('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '{"note":"same"}');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where target_name = 'Avery Stone' and details = 'note')
+  and (select count(*) = 1 from public.audit_log where target_name = 'Avery Stone' and details like '%corporation%'), 'an unchanged corporation isn''t logged again');
+set role authenticated;
+-- the agent's own
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+select pg_temp.check((select r ->> 'ein' = '98-7654321' and r ->> 'corp_name' = 'Ortiz Financial Inc' from public.pl_my_business('{"corp_name":"Ortiz Financial Inc","ein":"98 7654321"}') r), 'Jamie adds her own');
+select pg_temp.check((select count(*) = 1 and min(corp_name) = 'Ortiz Financial Inc' from public.agent_business), 'she reads only her own');
+select pg_temp.expect_error($$insert into public.agent_business (user_id, corp_name) values ('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', 'x y')$$, 'permission denied');
+select pg_temp.expect_error($$select public.pl_put_business('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'Mine Now', null, 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', true, false)$$, 'permission denied');
+select pg_temp.check((select r ->> 'ein' is null and r ->> 'corp_name' = 'Ortiz Financial Inc' from public.pl_my_business('{"ein":""}') r), 'she clears just her EIN');
+select pg_temp.check((select r ->> 'corp_name' is null from public.pl_my_business('{"corp_name":null}') r), 'and her corporation');
+select pg_temp.check((select count(*) = 0 from public.agent_business), 'nothing left on file');
+reset role;
+select pg_temp.check((select count(*) = 3 from public.audit_log where action = 'Business details' and target_name = 'Jamie Ortiz'), 'each change logged');
+set role authenticated;
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
+select pg_temp.expect_error($$select public.pl_my_business('{"corp_name":"Jordan LLC"}')$$, 'not_offered');
+
+\echo == 7 a carrier's %, level and office status
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.expect_error($$select public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'Acme Life', '{"pct":"90"}')$$, 'bad_carrier');
+select pg_temp.expect_error($$select public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"pct":"250"}')$$, 'bad_pct');
+select pg_temp.expect_error($$select public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"pct":"ninety"}')$$, 'bad_pct');
+select pg_temp.expect_error($$select public.pl_desk_terms('22222222-2222-2222-2222-222222222222', 'AFLAC', '{"pct":"90"}')$$, 'not_allowed');
+select pg_temp.check((select r -> 'terms' -> 'CICA' ->> 'pct' = '102.5' and r -> 'terms' -> 'CICA' ->> 'level' = 'Level 3' and r -> 'terms' -> 'CICA' ->> 'office_status' = 'Sent to carrier'
+  from public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'CICA', '{"pct":"102.5%","level":" Level  3 ","office_status":"Sent to carrier"}') r), 'CICA: 102.5%, Level 3, sent to carrier');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where action = 'Contracting desk' and details = 'CICA: 102.5%, level Level 3, office status: Sent to carrier'), 'logged');
+set role authenticated;
+select pg_temp.check((select r -> 'terms' -> 'CICA' ->> 'pct' = '102.5' and r -> 'terms' -> 'CICA' ->> 'office_status' = 'Approved'
+  from public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'CICA', '{"office_status":"Approved"}') r), 'office status changes alone; the rest stays');
+select pg_temp.check((select (public.pl_desk_board(:'fides') -> 0 -> 'requests' -> 'CICA' ->> 'status') = 'pending'), 'the status agents see is separate (still pending)');
+select pg_temp.check((select not ((r -> 'terms') ? 'CICA') from public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'CICA', '{"pct":"","level":null,"office_status":""}') r), 'all cleared: gone');
+select public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"pct":"90","level":"90","office_status":"Pending paperwork"}');
+-- agents never see these
+select pg_temp.as_user('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2');
+select pg_temp.expect_error($$select * from public.carrier_terms$$, 'permission denied');
+select pg_temp.expect_error($$select public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"office_status":"Approved"}')$$, 'not_allowed');
+select pg_temp.expect_error($$select public.pl_desk_row('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2')$$, 'permission denied');
+select pg_temp.check((select count(*) = 1 and min(ein) = '12-3456789' from public.agent_business), 'Avery reads his own corporation and EIN');

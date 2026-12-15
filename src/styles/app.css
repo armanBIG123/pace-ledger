@@ -4250,10 +4250,30 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-desk-carrier select, .tr-desk-carrier input { min-height: 34px; padding: 5px 8px; font: inherit; font-size: var(--text-sm); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); }
 .tr-desk-carrier input { flex: 1 1 140px; min-width: 0; }
 .tr-desk-carrier > small { display: block; margin: 4px 0 0 18px; color: var(--slate-light); font-size: var(--text-xs); }
+/* each carrier's %, level and office-only status, under its status */
+.tr-desk-terms { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding-left: 18px; }
+.tr-desk-term { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tr-desk-term > span { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-xs); font-weight: 600; color: var(--slate-light); text-transform: uppercase; letter-spacing: .05em; }
+.tr-desk-carrier .tr-desk-term input { flex: none; width: 100%; }
+.tr-desk-term-pct { flex: 0 0 76px; }
+.tr-desk-term-level { flex: 0 1 120px; }
+.tr-desk-term-office { flex: 1 1 180px; }
+.tr-desk-term-office input { background: var(--paper); border-style: dashed; }
+.tr-desk-terms > button { margin-left: auto; }
+.tr-desk-carrier-help { margin: -4px 0 6px; font-size: var(--text-xs); color: var(--slate-light); }
+.tr-desk-carrier-help span { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; }
+.tr-desk-ein { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+/* the agent's own corporation name and EIN (Licensing / Contracting tab) */
+.tr-business-opt { margin-left: 6px; font-family: var(--font-body, inherit); font-size: var(--text-xs); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--slate-light); }
+.tr-business-ein { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.tr-desk-field > label small, .tr-desk-field > span small { font-weight: 400; text-transform: none; letter-spacing: 0; }
 @media (max-width: 720px) {
   .tr-desk-row { grid-template-columns: minmax(0, 1fr) auto; }
   .tr-desk-carriers { grid-column: 1 / -1; }
   .tr-home-actions { grid-template-columns: 1fr 1fr; }
+  .tr-desk-terms { padding-left: 0; }
+  .tr-desk-term-office { flex-basis: 100%; }
+  .tr-desk-terms > button { margin-left: 0; width: 100%; }
 }
 /* Dark mode: the few light fills that aren't tokens. */
 :root[data-theme="dark"] .tr-chal-board { background: rgba(15,26,36,.9); border-color: #3A3020; }
