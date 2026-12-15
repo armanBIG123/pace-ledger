@@ -28,8 +28,11 @@ const meta = (html, prop) => (html.match(new RegExp(`<meta (?:property|name)="${
   const res = await get('https://portal.fidesinsurancegroup.com/?join=tok_secret123');
   const html = await res.text();
   ok(res.status === 200 && res.headers.get('content-type').includes('text/html'), 'portal: page served as HTML');
-  ok((html.match(/<title>/g) || []).length === 1 && html.includes('<title>Fides Insurance Group · Agent Portal</title>'), 'portal: one title, Fides\'');
-  ok(meta(html, 'og:title') === 'Fides Insurance Group · Agent Portal', 'portal: og:title');
+  ok((html.match(/<title>/g) || []).length === 1 && html.includes('<title>FIG Agent Portal</title>'), 'portal: one title, FIG Agent Portal');
+  ok(meta(html, 'og:title') === 'FIG Agent Portal' && meta(html, 'twitter:title') === 'FIG Agent Portal', 'portal: og:title and twitter:title');
+  ok(!/[·|–—-]/.test(meta(html, 'og:title')), 'portal: og:title has no separator (Apple TN3156)');
+  ok(meta(html, 'og:site_name') === 'Fides Insurance Group', 'portal: site name separate from the title');
+  ok(meta(html, 'apple-mobile-web-app-title') === 'FIG Agent Portal' && meta(html, 'application-name') === 'FIG Agent Portal', 'portal: app-title tags');
   ok(/agent portal/.test(meta(html, 'og:description') || ''), 'portal: og:description');
   ok(meta(html, 'description') === meta(html, 'og:description'), 'portal: plain description matches');
   ok(meta(html, 'og:image') === 'https://portal.fidesinsurancegroup.com/brands/fides-og.png', 'portal: share image is an absolute URL on the portal');
@@ -53,6 +56,7 @@ const meta = (html, prop) => (html.match(new RegExp(`<meta (?:property|name)="${
   ok(/insurance agency/.test(meta(html, 'og:description') || ''), 'main: description');
   ok(meta(html, 'og:image') === 'https://big-pace-ledger.com/app-icon-1024.png' && meta(html, 'twitter:card') === 'summary', 'main: square app icon as the share image');
   ok(meta(html, 'theme-color') === '#13212E', 'main: original theme color');
+  ok(meta(html, 'apple-mobile-web-app-title') === 'PaceLedger', 'main: app title PaceLedger');
   ok(!html.includes('fides-badge'), 'main: no Fides icon');
 }
 {
