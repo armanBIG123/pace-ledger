@@ -2,7 +2,7 @@
 
 Big Insurance Network's system for appointment pace. Advisors log the appointments they set and see what to do next. Managers coach their teams on pace, promotions, licensing and field training. The office runs contracting, commissions, reports and chat from the same place.
 
-- **Site:** https://big-pace-ledger.com. It runs on Cloudflare, from `wrangler.jsonc`.
+- **Site:** https://big-pace-ledger.com (and https://portal.fidesinsurancegroup.com for Fides). It runs on Cloudflare, from `wrangler.jsonc`. The page itself goes through `worker/index.js`, which gives each address its own title, description and share image for link previews in texts and social apps.
 - **Phone apps:** Capacitor (`capacitor.config.json`, `npm run cap:sync`).
 - **Data, sign-in and server functions:** Supabase.
 
