@@ -1,6 +1,6 @@
 // Pieces of Growth (My work → Growth): your level and path, progress to the next level, the promotion ladder, licensing tracker and incentives.
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Pencil } from 'lucide-react';
+import { Check, Eye, EyeOff, Pencil } from 'lucide-react';
 import { addBusinessDays, carrierNumbersOf, carriersFor, contractingInApp, daysBetween, examWhen, fetchLicensingProgress, licensingStatus, saveLicensingProgress, US_STATES, WRITING_NUMBER_BUSINESS_DAYS } from '../licensing.js';
 import { computeDownline, computeReadiness, computeTierProgress, HIERARCHY_TIER_WINDOW_LABELS, HIERARCHY_TIERS, isLicensed, nextTierAfter } from '../hierarchy.js';
 import { fmtShortDate, todayStr, weekStartOf } from '../lib/dates.js';
@@ -18,7 +18,7 @@ import { askConfirm } from '../components/confirm.jsx';
 import { contractingWords, withdrawContractingInfo } from '../data/contracting.js';
 import { agentStage, earlierContracting, fmtDay, fmtWhen } from '../lib/contracting.js';
 import { creditRows } from '../lib/credit.js';
-import { fetchMyCarrierRequests } from '../data/desk.js';
+import { fetchMyBusiness, fetchMyCarrierRequests, formatEin, maskEin, saveMyBusiness } from '../data/desk.js';
 
 // The career ladder: one rung per tier, top of the ladder first. Rungs
 // already reached are marked done, your current one is highlighted, and the
@@ -472,6 +472,76 @@ export function LicensingTracker({ user, profile }) {
   );
 }
 
+// Contracting through a corporation (solar systems with their own carriers,
+// like Fides): its name and EIN, for the contracting team, who can also add
+// or fix them on the Contracting desk.
+function BusinessCard({ userId }) {
+  const [saved, setSaved] = useState(null);
+  const [corp, setCorp] = useState('');
+  const [ein, setEin] = useState('');
+  const [editing, setEditing] = useState(false);
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => { fetchMyBusiness(userId).then(b => { setSaved(b); setCorp(b.corp_name || ''); setEin(b.ein || ''); }); }, [userId]);
+  if (!saved) return null;
+  const has = !!(saved.corp_name || saved.ein);
+  async function save() {
+    setBusy(true); setError('');
+    const res = await saveMyBusiness({ corp_name: corp, ein });
+    setBusy(false);
+    if (!res.ok) { setError(res.error); return; }
+    const b = { corp_name: res.business.corp_name || null, ein: res.business.ein || null };
+    setSaved(b); setCorp(b.corp_name || ''); setEin(b.ein || ''); setEditing(false); setShow(false);
+  }
+  function cancel() { setCorp(saved.corp_name || ''); setEin(saved.ein || ''); setError(''); setEditing(false); }
+  return (
+    <div className="tr-card tr-business" style={{ marginTop: 14 }}>
+      <div className="tr-row-head" style={{ marginBottom: 8 }}>
+        <h3 className="tr-h3" style={{ margin: 0 }}>Your corporation <small className="tr-business-opt">optional</small></h3>
+      </div>
+      <p className="tr-note" style={{ marginTop: 0 }}>Contracting through a corporation or LLC? Add its name and EIN so the contracting team sets up your carriers under it.</p>
+      {editing ? (
+        <>
+          <div className="tr-form-grid">
+            <label className="tr-field">
+              <span>Corporation name</span>
+              <input value={corp} onChange={e => setCorp(e.target.value)} placeholder="e.g. Rivera Insurance Agency LLC" maxLength={120} autoComplete="organization" />
+            </label>
+            <label className="tr-field">
+              <span>EIN</span>
+              <input value={ein} onChange={e => setEin(formatEin(e.target.value))} placeholder="12-3456789" inputMode="numeric" autoComplete="off" />
+            </label>
+          </div>
+          {error ? <div className="tr-error">{error}</div> : null}
+          <div className="tr-form-actions">
+            <button type="button" className="tr-btn tr-btn-ghost" onClick={cancel}>Cancel</button>
+            <button type="button" className="tr-btn tr-btn-brass" onClick={save} disabled={busy || (corp.trim() === (saved.corp_name || '') && ein === (saved.ein || ''))}>{busy ? 'Saving…' : 'Save'}</button>
+          </div>
+        </>
+      ) : has ? (
+        <>
+          <div className="tr-form-grid">
+            <div className="tr-field"><span>Corporation name</span><div className="tr-locked-value">{saved.corp_name || '—'}</div></div>
+            <div className="tr-field"><span>EIN</span>
+              <div className="tr-locked-value tr-business-ein">{saved.ein ? (show ? saved.ein : maskEin(saved.ein)) : '—'}
+                {saved.ein ? <button type="button" className="tr-icon-btn" onClick={() => setShow(v => !v)} aria-label={show ? 'Hide my EIN' : 'Show my EIN'}>{show ? <EyeOff size={14} /> : <Eye size={14} />}</button> : null}
+              </div>
+            </div>
+          </div>
+          <div className="tr-form-actions">
+            <button type="button" className="tr-btn tr-btn-ghost" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</button>
+          </div>
+        </>
+      ) : (
+        <div className="tr-form-actions" style={{ justifyContent: 'flex-start' }}>
+          <button type="button" className="tr-btn tr-btn-ghost" onClick={() => setEditing(true)}>Add my corporation</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function LicensingBody({ user }) {
   // A solar system with its own carriers (Elite Financial Services) gets a
   // writing number from each instead of the F&G one.
@@ -604,6 +674,7 @@ export function LicensingBody({ user }) {
           )}
         </div>
       )}
+      {loaded && carriers ? <BusinessCard userId={user.id} /> : null}
     </>
   );
 }

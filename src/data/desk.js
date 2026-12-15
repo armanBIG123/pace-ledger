@@ -10,6 +10,12 @@ const SAY = [
   [/number_required/, 'Type the writing number to mark it appointed.'],
   [/bad_npn/, 'An NPN is 4 to 10 digits.'],
   [/note_too_long/, 'That note is too long.'],
+  [/bad_ein/, 'An EIN is 9 digits, like 12-3456789.'],
+  [/bad_corp/, 'A corporation name is 2 to 120 characters.'],
+  [/bad_pct/, 'The % is a number from 0 to 200, like 90 or 102.5.'],
+  [/bad_level/, 'A level is up to 40 characters.'],
+  [/bad_office_status/, 'An office status is up to 80 characters.'],
+  [/not_offered/, "Your solar system doesn't use this."],
 ];
 const fail = error => {
   if (missing(error)) return { ok: false, error: NEEDS_UPDATE };
@@ -18,7 +24,8 @@ const fail = error => {
   return { ok: false, error: hit ? hit[1] : "Couldn't save. Check your connection and try again." };
 };
 
-// [{ id, name, email, role, joined, manager, phone, npn, numbers, progress, requests, note, note_at }]
+// [{ id, name, email, role, joined, manager, phone, npn, corp_name, ein, numbers, progress, requests,
+//    terms: { carrier: { pct, level, office_status, at } }, note, note_at }]
 export async function fetchDeskBoard(systemId) {
   const { data, error } = await supabase.rpc('pl_desk_board', { p_system: systemId });
   if (error) return { error: fail(error).error };
@@ -29,11 +36,31 @@ export async function setDeskCarrier(userId, carrier, status, number = null, not
   const { data, error } = await supabase.rpc('pl_desk_carrier', { p_user: userId, p_carrier: carrier, p_status: status, p_number: number, p_note: note });
   return error ? fail(error) : { ok: true, row: data };
 }
-// changes: any of { npn, profile_submitted_on, note }.
+// changes: any of { npn, profile_submitted_on, note, corp_name, ein }.
 export async function updateDeskAgent(userId, changes) {
   const { data, error } = await supabase.rpc('pl_desk_update', { p_user: userId, p_changes: changes });
   return error ? fail(error) : { ok: true, row: data };
 }
+// One carrier's commission %, contract level and office-only status for an
+// agent (20261215170000_desk_agent_details.sql). terms: any of { pct, level,
+// office_status }; "" clears.
+export async function setDeskTerms(userId, carrier, terms) {
+  const { data, error } = await supabase.rpc('pl_desk_terms', { p_user: userId, p_carrier: carrier, p_terms: terms });
+  return error ? fail(error) : { ok: true, row: data };
+}
+// The signed-in agent's own corporation name and EIN: { corp_name, ein }.
+export async function fetchMyBusiness(userId) {
+  const { data, error } = await supabase.from('agent_business').select('corp_name, ein').eq('user_id', userId).maybeSingle();
+  if (error) { if (!missing(error)) console.error(error); return { corp_name: null, ein: null }; }
+  return { corp_name: (data && data.corp_name) || null, ein: (data && data.ein) || null };
+}
+export async function saveMyBusiness(changes) {
+  const { data, error } = await supabase.rpc('pl_my_business', { p_changes: changes });
+  return error ? fail(error) : { ok: true, business: data };
+}
+// "123456789" → "12-3456789" as it's typed; "12-3456789" → "••-•••6789".
+export const formatEin = v => { const d = String(v || '').replace(/\D/g, '').slice(0, 9); return d.length > 2 ? `${d.slice(0, 2)}-${d.slice(2)}` : d; };
+export const maskEin = v => (v ? `••-•••${String(v).slice(-4)}` : '');
 // The signed-in agent's own carrier statuses (Contracting tab): { carrier: { status, note, at } }.
 export async function fetchMyCarrierRequests(userId) {
   const { data, error } = await supabase.from('carrier_requests').select('carrier, status, note, updated_at').eq('user_id', userId);

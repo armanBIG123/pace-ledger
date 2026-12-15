@@ -1,16 +1,18 @@
 // The Contracting desk: a solar system's contracting team sees every agent's
 // licensing and where each carrier stands, and moves them along (carrier
 // requested, pending, declined or appointed with the writing number; NPN;
-// profile submitted; the team's own note). Agents see their carriers'
-// statuses on their Contracting tab. Super admins pick the solar system.
+// profile submitted; corporation name and EIN; each carrier's %, level and
+// office-only status; the team's own note). Agents see their carriers'
+// statuses on their Contracting tab, never the office status. Super admins
+// pick the solar system.
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Download, Mail, MessageSquare, Phone, RefreshCw, Search, X } from 'lucide-react';
+import { Check, Download, Eye, EyeOff, Lock, Mail, MessageSquare, Pencil, Phone, RefreshCw, Search, X } from 'lucide-react';
 import { Modal, PageHead } from '../components/ui.jsx';
 import { isGalaxyAdmin } from '../lib/roles.js';
 import { licensingStatus } from '../licensing.js';
 import { fmtPhone } from '../lib/phone.js';
 import { downloadCSV } from '../lib/format.js';
-import { fetchDeskBoard, setDeskCarrier, updateDeskAgent } from '../data/desk.js';
+import { fetchDeskBoard, formatEin, maskEin, setDeskCarrier, setDeskTerms, updateDeskAgent } from '../data/desk.js';
 
 const STATUS = {
   appointed: { label: 'Appointed', short: '✓' },
@@ -19,6 +21,8 @@ const STATUS = {
   declined: { label: 'Declined', short: '✕' },
   none: { label: 'Not started', short: '' },
 };
+// Suggestions for the office-only status (anything can be typed).
+const OFFICE_STATUSES = ['Sent to agent to sign', 'Waiting on agent', 'Submitted to carrier', 'Waiting on carrier', 'Approved', 'Complete', 'On hold'];
 const day = d => (d ? new Date(String(d).length === 10 ? `${d}T12:00:00` : d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const daysSince = at => (at ? Math.floor((Date.now() - new Date(at).getTime()) / 86400000) : null);
@@ -28,13 +32,18 @@ function shape(row, system) {
   const carriers = (system && system.writing_carriers) || [];
   const numbers = row.numbers || {};
   const requests = row.requests || {};
+  const terms = row.terms || {};
   const status = licensingStatus(row.progress, { solar_system_id: system && system.id, npn: row.npn, carrier_writing_numbers: numbers });
-  const cells = carriers.map(c => (numbers[c] ? { carrier: c, status: 'appointed', number: numbers[c] }
-    : requests[c] ? { carrier: c, status: requests[c].status, note: requests[c].note, at: requests[c].at } : { carrier: c, status: 'none' }));
+  const cells = carriers.map(c => {
+    const t = terms[c] || {};
+    const own = { pct: t.pct === null || t.pct === undefined ? '' : String(t.pct), level: t.level || '', office: t.office_status || '' };
+    return numbers[c] ? { carrier: c, status: 'appointed', number: numbers[c], ...own }
+      : requests[c] ? { carrier: c, status: requests[c].status, note: requests[c].note, at: requests[c].at, ...own } : { carrier: c, status: 'none', ...own };
+  });
   const count = s => cells.filter(x => x.status === s).length;
   const p = row.progress || {};
   const dates = [p.course_started_on, p.course_completed_on, p.exam_on, p.exam_passed_on, p.profile_submitted_on, row.note_at, row.joined,
-    ...Object.values(requests).map(r => r.at)].filter(Boolean).map(d => new Date(String(d).length === 10 ? `${d}T12:00:00` : d).getTime());
+    ...Object.values(requests).map(r => r.at), ...Object.values(terms).map(t => t.at)].filter(Boolean).map(d => new Date(String(d).length === 10 ? `${d}T12:00:00` : d).getTime());
   const touched = dates.length ? new Date(Math.max(...dates)).toISOString() : null;
   const appointed = count('appointed');
   const submitted = !!p.profile_submitted_on || appointed > 0;
@@ -78,16 +87,26 @@ export function DeskBody({ user }) {
   const counts = Object.fromEntries(FILTERS.map(f => [f.id, agents.filter(f.test).length]));
   const needle = q.trim().toLowerCase();
   const shown = agents.filter(FILTERS.find(f => f.id === filter).test)
-    .filter(a => !needle || [a.name, a.email, a.manager, a.npn].some(v => String(v || '').toLowerCase().includes(needle)));
+    .filter(a => !needle || [a.name, a.email, a.manager, a.npn, a.corp_name].some(v => String(v || '').toLowerCase().includes(needle)));
   const open = openId ? agents.find(a => a.id === openId) : null;
   const replace = row => setRows(list => list.map(r => (r.id === row.id ? row : r)));
 
+  // The contracting sheet: one row per agent per carrier that has anything
+  // on it (an agent with none gets one row), in the office's column order.
   function exportCsv() {
-    const carriers = (system && system.writing_carriers) || [];
+    const rowsOut = [];
+    for (const a of agents) {
+      const who = [a.name, a.corp_name || '', a.phone ? fmtPhone(a.phone) : '', a.email || '', a.npn || '', a.ein || ''];
+      const used = a.cells.filter(c => c.status !== 'none' || c.pct || c.level || c.office);
+      for (const c of (used.length ? used : [null])) {
+        rowsOut.push([...who, c ? c.carrier : '', a.manager || '', c && c.pct ? `${c.pct}%` : '', c ? c.level : '', c ? c.office : '',
+          c ? STATUS[c.status].label : '', c && c.status === 'appointed' ? c.number : '', STAGE_WORDS[a.stage]]);
+      }
+    }
     downloadCSV(`contracting-${(system && system.short_name) || 'desk'}-${todayStr()}.csv`, [
-      ['Agent', 'Email', 'Phone', 'Upline', 'Joined', 'NPN', 'Profile submitted', 'Where they are', 'Appointed', ...carriers],
-      ...agents.map(a => [a.name, a.email || '', a.phone ? fmtPhone(a.phone) : '', a.manager || '', day(a.joined), a.npn || '', (a.progress || {}).profile_submitted_on || '',
-        STAGE_WORDS[a.stage], `${a.appointed} of ${a.total}`, ...a.cells.map(c => (c.status === 'appointed' ? c.number : c.status === 'none' ? '' : STATUS[c.status].label))]),
+      ["Agent's name", 'Corporation name', 'Phone number', 'Email', 'NPN', 'EIN', 'Carrier', 'Upline', '%', 'Level', 'Status (office use only)',
+        'Carrier status (agent sees)', 'Writing number', 'Where they are'],
+      ...rowsOut,
     ]);
   }
 
@@ -115,7 +134,7 @@ export function DeskBody({ user }) {
             ))}
           </div>
           <div className="tr-desk-tools">
-            <label className="tr-desk-search"><Search size={15} aria-hidden="true" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Find an agent, upline or NPN" aria-label="Find an agent" /></label>
+            <label className="tr-desk-search"><Search size={15} aria-hidden="true" /><input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Find an agent, corporation, upline or NPN" aria-label="Find an agent" /></label>
             <div className="tr-desk-filters" role="group" aria-label="Show">
               {FILTERS.map(f => <button key={f.id} type="button" className={`tr-desk-chip ${filter === f.id ? 'tr-desk-chip-on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>{f.label} <span>{counts[f.id]}</span></button>)}
             </div>
@@ -127,7 +146,7 @@ export function DeskBody({ user }) {
                   <button type="button" className="tr-desk-row" onClick={() => setOpenId(a.id)} aria-label={`${a.name}: ${STAGE_WORDS[a.stage]}, ${a.appointed} of ${a.total} carriers`}>
                     <span className="tr-desk-who">
                       <strong>{a.name}</strong>
-                      <small>{a.manager ? `Under ${a.manager}` : 'No upline'} · joined {day(a.joined)}{a.stalled ? ' · ' : ''}{a.stalled ? <em>quiet {daysSince(a.touched)} days</em> : null}</small>
+                      <small>{a.corp_name ? `${a.corp_name} · ` : ''}{a.manager ? `Under ${a.manager}` : 'No upline'} · joined {day(a.joined)}{a.stalled ? ' · ' : ''}{a.stalled ? <em>quiet {daysSince(a.touched)} days</em> : null}</small>
                     </span>
                     <span className={`tr-desk-stage tr-desk-stage-${a.stage}`}>{STAGE_WORDS[a.stage]}<small>{a.status.doneCount} of {a.status.total} steps</small></span>
                     <span className="tr-desk-carriers">
@@ -156,6 +175,7 @@ export function DeskBody({ user }) {
 // and each carrier.
 function AgentPanel({ agent: a, onClose, onSaved }) {
   const [npn, setNpn] = useState(a.npn || '');
+  const [corp, setCorp] = useState(a.corp_name || '');
   const [note, setNote] = useState(a.note || '');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
@@ -200,6 +220,12 @@ function AgentPanel({ agent: a, onClose, onSaved }) {
             ? <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" disabled={busy === 'sub'} onClick={() => save('sub', { profile_submitted_on: null })}>Clear</button>
             : <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === 'sub'} onClick={() => save('sub', { profile_submitted_on: todayStr() })}>Mark submitted today</button>}
         </div>
+        <form className="tr-desk-field" onSubmit={e => { e.preventDefault(); save('corp', { corp_name: corp }); }}>
+          <label htmlFor="tr-desk-corp">Corporation name <small>(if they have one)</small></label>
+          <input id="tr-desk-corp" value={corp} onChange={e => setCorp(e.target.value)} placeholder="None on file" maxLength={120} />
+          <button type="submit" className="tr-btn tr-btn-ghost tr-btn-sm" disabled={busy === 'corp' || corp.trim() === (a.corp_name || '')}>Save</button>
+        </form>
+        <EinField key={a.ein || ''} ein={a.ein || ''} busy={busy === 'ein'} onSave={v => save('ein', { ein: v })} />
       </div>
       <form className="tr-desk-note" onSubmit={e => { e.preventDefault(); save('note', { note }); }}>
         <label htmlFor="tr-desk-note">Team note <small>(the agent doesn't see it)</small></label>
@@ -209,6 +235,8 @@ function AgentPanel({ agent: a, onClose, onSaved }) {
       {msg ? <p className={msg.bad ? 'tr-error' : 'tr-desk-saved'} role={msg.bad ? 'alert' : 'status'}>{msg.text}</p> : null}
 
       <h4 className="tr-h4">Carriers</h4>
+      <p className="tr-desk-carrier-help">Status, writing number and note: the agent sees them. <span><Lock size={12} aria-hidden="true" /> %, level and office status: the office only.</span></p>
+      <datalist id="tr-desk-office-statuses">{OFFICE_STATUSES.map(o => <option key={o} value={o} />)}</datalist>
       <ul className="tr-desk-carrier-list">
         {a.cells.map(c => <CarrierRow key={c.carrier} agentId={a.id} cell={c} onSaved={onSaved} />)}
       </ul>
@@ -216,21 +244,61 @@ function AgentPanel({ agent: a, onClose, onSaved }) {
   );
 }
 
+// The EIN: masked until someone taps Show; Change to type a new one.
+function EinField({ ein, busy, onSave }) {
+  const [editing, setEditing] = useState(!ein);
+  const [show, setShow] = useState(false);
+  const [value, setValue] = useState(ein);
+  const submit = e => { e.preventDefault(); onSave(value); };
+  if (!editing) {
+    return (
+      <div className="tr-desk-field">
+        <span>EIN <small>(for the corporation)</small></span>
+        <strong className="tr-desk-ein">{show ? ein : maskEin(ein)}</strong>
+        <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => setShow(v => !v)} aria-label={show ? 'Hide the EIN' : 'Show the EIN'}>
+          {show ? <EyeOff size={14} aria-hidden="true" /> : <Eye size={14} aria-hidden="true" />} {show ? 'Hide' : 'Show'}
+        </button>
+        <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => { setValue(ein); setEditing(true); }}><Pencil size={13} aria-hidden="true" /> Change</button>
+      </div>
+    );
+  }
+  return (
+    <form className="tr-desk-field" onSubmit={submit}>
+      <label htmlFor="tr-desk-ein">EIN <small>(for the corporation)</small></label>
+      <input id="tr-desk-ein" inputMode="numeric" autoComplete="off" value={value} onChange={e => setValue(formatEin(e.target.value))} placeholder="12-3456789" />
+      <button type="submit" className="tr-btn tr-btn-ghost tr-btn-sm" disabled={busy || value === ein}>Save</button>
+      {ein ? <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => setEditing(false)}>Cancel</button> : null}
+    </form>
+  );
+}
+
 function CarrierRow({ agentId, cell, onSaved }) {
   const [status, setStatus] = useState(cell.status);
   const [number, setNumber] = useState(cell.number || '');
   const [note, setNote] = useState(cell.note || '');
+  const [pct, setPct] = useState(cell.pct);
+  const [level, setLevel] = useState(cell.level);
+  const [office, setOffice] = useState(cell.office);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   useEffect(() => { setStatus(cell.status); setNumber(cell.number || ''); setNote(cell.note || ''); }, [cell.status, cell.number, cell.note]);
-  const changed = status !== cell.status || (status === 'appointed' && number !== (cell.number || '')) || (['requested', 'pending', 'declined'].includes(status) && note !== (cell.note || ''));
+  useEffect(() => { setPct(cell.pct); setLevel(cell.level); setOffice(cell.office); }, [cell.pct, cell.level, cell.office]);
+  const statusChanged = status !== cell.status || (status === 'appointed' && number !== (cell.number || '')) || (['requested', 'pending', 'declined'].includes(status) && note !== (cell.note || ''));
+  const termsChanged = pct.trim().replace(/%$/, '') !== cell.pct || level.trim() !== cell.level || office.trim() !== cell.office;
   async function save(e) {
     e.preventDefault();
     setBusy(true); setErr('');
-    const res = await setDeskCarrier(agentId, cell.carrier, status, status === 'appointed' ? number : null, status === 'appointed' || status === 'none' ? null : note);
+    let res = { ok: true };
+    if (termsChanged) {
+      res = await setDeskTerms(agentId, cell.carrier, { pct: pct.trim().replace(/%$/, ''), level: level.trim(), office_status: office.trim() });
+      if (res.ok) onSaved(res.row);
+    }
+    if (res.ok && statusChanged) {
+      res = await setDeskCarrier(agentId, cell.carrier, status, status === 'appointed' ? number : null, status === 'appointed' || status === 'none' ? null : note);
+      if (res.ok) onSaved(res.row);
+    }
     setBusy(false);
-    if (!res.ok) { setErr(res.error); return; }
-    onSaved(res.row);
+    if (!res.ok) setErr(res.error);
   }
   const id = `tr-desk-c-${cell.carrier.replace(/\W+/g, '-')}`;
   return (
@@ -242,7 +310,18 @@ function CarrierRow({ agentId, cell, onSaved }) {
         </select>
         {status === 'appointed' ? <input value={number} onChange={e => setNumber(e.target.value)} placeholder="Writing number" aria-label={`${cell.carrier} writing number`} maxLength={40} /> : null}
         {['requested', 'pending', 'declined'].includes(status) ? <input value={note} onChange={e => setNote(e.target.value)} placeholder="Note the agent sees (optional)" aria-label={`${cell.carrier} note the agent sees`} maxLength={500} /> : null}
-        <button type="submit" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy || !changed}>{busy ? 'Saving…' : 'Save'}</button>
+        <div className="tr-desk-terms">
+          <label className="tr-desk-term tr-desk-term-pct"><span>%</span>
+            <input inputMode="decimal" value={pct} onChange={e => setPct(e.target.value.replace(/[^0-9.%]/g, '').slice(0, 7))} placeholder="—" aria-label={`${cell.carrier} %`} />
+          </label>
+          <label className="tr-desk-term tr-desk-term-level"><span>Level</span>
+            <input value={level} onChange={e => setLevel(e.target.value)} placeholder="—" maxLength={40} aria-label={`${cell.carrier} level`} />
+          </label>
+          <label className="tr-desk-term tr-desk-term-office"><span><Lock size={11} aria-hidden="true" /> Office status</span>
+            <input list="tr-desk-office-statuses" value={office} onChange={e => setOffice(e.target.value)} placeholder="Office use only" maxLength={80} aria-label={`${cell.carrier} office status (office use only)`} />
+          </label>
+          <button type="submit" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy || !(statusChanged || termsChanged)}>{busy ? 'Saving…' : 'Save'}</button>
+        </div>
       </form>
       {cell.at && cell.status !== 'appointed' && cell.status !== 'none' ? <small>{STATUS[cell.status].label} {day(cell.at)}{cell.note ? ` · ${cell.note}` : ''}</small> : null}
       {err ? <small className="tr-error" role="alert">{err}</small> : null}
