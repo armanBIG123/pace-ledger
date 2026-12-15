@@ -7,8 +7,10 @@ import { supabase } from './supabaseClient.js';
 import { tidyName } from './lib/names.js';
 import { publicBaseUrl } from './native.js';
 
-export function buildInviteLink(token) {
-  return `${publicBaseUrl()}?join=${token}`;
+// On the address of the solar system they'll join (systemId: a Super
+// Manager invite for another solar system; otherwise the inviter's own).
+export function buildInviteLink(token, systemId) {
+  return `${publicBaseUrl(systemId)}?join=${token}`;
 }
 
 export function inviteState(inv) {

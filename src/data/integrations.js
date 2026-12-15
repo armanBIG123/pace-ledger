@@ -1,7 +1,7 @@
 // Google Calendar and Zoom connections, calendar events, Zoom meetings and emailed invites.
 import { invalidateAppointments } from './apptCache.js';
 import { supabase } from '../supabaseClient.js';
-import { isNativeApp, openInBrowserSheet } from '../native.js';
+import { isNativeApp, onSolarSystemSite, openInBrowserSheet, openOnMainSite } from '../native.js';
 
 // ---------------------------------------------------------------------
 // calendar — a live month view of every appointment's actual date/time
@@ -228,6 +228,12 @@ export async function connectZoom() { return connectProvider(zoomOAuthUrl); }
 // and comes back; in the phone app it opens in a browser sheet and onDone
 // runs when that closes.
 export async function startZoomConnect(onDone) {
+  if (onSolarSystemSite() && !isNativeApp()) {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return;
+    openOnMainSite(`/?connect=zoom&for=${encodeURIComponent(data.session.user.id)}`, onDone);
+    return;
+  }
   if (isNativeApp()) {
     const { data } = await supabase.auth.getSession();
     if (!data.session) return;

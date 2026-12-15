@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { CalendarClock, CalendarDays, Video, X } from 'lucide-react';
 import { connectGoogleCalendar, disconnectGoogleCalendar, disconnectZoom, fetchGoogleConnectionStatus, fetchZoomConnectionStatus, startZoomConnect } from '../data/integrations.js';
 import { fetchMyPresentingHours } from '../data/availability.js';
-import { isNativeApp, openInBrowserSheet, PUBLIC_SITE_URL } from '../native.js';
+import { connectLeavesPage, isNativeApp, onSolarSystemSite, openInBrowserSheet, openOnMainSite, PUBLIC_SITE_URL } from '../native.js';
 import { seesTeam } from '../data/team.js';
 import { isAdmin } from '../lib/roles.js';
 import { askConfirm } from './confirm.jsx';
@@ -24,6 +24,10 @@ export const presentsForTeam = user => seesTeam(user) || isAdmin(user);
 export async function startGoogleConnect(user, onDone) {
   if (isNativeApp()) {
     await openInBrowserSheet(`${PUBLIC_SITE_URL}/?connect=google&for=${encodeURIComponent(user.id)}`, () => { connectionsChanged(); if (onDone) onDone(); });
+    return;
+  }
+  if (onSolarSystemSite()) {
+    openOnMainSite(`/?connect=google&for=${encodeURIComponent(user.id)}`, () => { connectionsChanged(); if (onDone) onDone(); });
     return;
   }
   await connectGoogleCalendar();
@@ -112,7 +116,7 @@ export function ConnectionsSheet({ user, onClose, onEditHours }) {
           : 'See your Google events on Calendar, and put appointments (and their invites) on your Google Calendar.'}>
         {!google ? null : google.connected
           ? <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={googleDisconnect} disabled={busy === 'google'}>Disconnect</button>
-          : <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === 'google'} onClick={() => { if (!isNativeApp()) setBusy('google'); startGoogleConnect(user, loadGoogle); }}>{busy === 'google' ? 'Opening…' : 'Connect'}</button>}
+          : <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === 'google'} onClick={() => { if (connectLeavesPage()) setBusy('google'); startGoogleConnect(user, loadGoogle); }}>{busy === 'google' ? 'Opening…' : 'Connect'}</button>}
       </Row>
       <Row Icon={Video} title="Zoom" on={zoom ? !!zoom.connected : null}
         sub={!zoom ? 'Checking…' : zoom.connected
@@ -120,7 +124,7 @@ export function ConnectionsSheet({ user, onClose, onEditHours }) {
           : 'Connect it and new appointments get their own meeting link.'}>
         {!zoom ? null : zoom.connected
           ? <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={zoomDisconnect} disabled={busy === 'zoom'}>Disconnect</button>
-          : <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === 'zoom'} onClick={() => { if (!isNativeApp()) setBusy('zoom'); startZoomConnect(() => { loadZoom(); connectionsChanged(); }); }}>{busy === 'zoom' ? 'Opening…' : 'Connect'}</button>}
+          : <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === 'zoom'} onClick={() => { if (connectLeavesPage()) setBusy('zoom'); startZoomConnect(() => { loadZoom(); connectionsChanged(); }); }}>{busy === 'zoom' ? 'Opening…' : 'Connect'}</button>}
       </Row>
       {presents ? (
         <Row Icon={CalendarClock} title="Schedule availability"

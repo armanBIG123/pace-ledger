@@ -9,6 +9,9 @@ import { Browser } from '@capacitor/browser';
 import { Share } from '@capacitor/share';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { onSolarSystemSite } from './lib/brand.js';
+
+export { onSolarSystemSite };
 
 // The public address of the site. Links we hand to other people (intake
 // forms, recruit sign-ups) must always point here, never at the app.
@@ -33,11 +36,38 @@ export async function canPickPhotos() {
   } catch { return false; }
 }
 
-// Base for shareable links: the real site when running in the app,
-// otherwise this site's root (not the screen you're on: screens have their
-// own addresses, like /team/pace).
-export function publicBaseUrl() {
-  return isNativeApp() ? `${PUBLIC_SITE_URL}/` : `${window.location.origin}/`;
+// Each solar system's own web address (solar_systems.app_url; Fides:
+// https://portal.fidesinsurancegroup.com), from the list loaded at sign-in
+// (App.jsx), and the signed-in person's solar system.
+const ADDRESS = /^https:\/\/[a-z0-9.-]+$/i;
+let siteAddresses = {};
+let homeSystemId = null;
+export function setSiteAddresses(systems, homeId) {
+  siteAddresses = {};
+  (systems || []).forEach(s => { if (s && s.id && ADDRESS.test(s.app_url || '')) siteAddresses[s.id] = s.app_url; });
+  homeSystemId = homeId || null;
+}
+
+// Base for shareable links (invites, client intake forms): the solar
+// system's own address when it has one (the signed-in person's, or the one
+// the link is for); otherwise the real site when running in the app or on
+// a solar system's address, else this site's root (not the screen you're
+// on: screens have their own addresses, like /team/pace).
+export function publicBaseUrl(systemId) {
+  const own = siteAddresses[systemId || homeSystemId];
+  if (own) return `${own}/`;
+  return isNativeApp() || onSolarSystemSite() ? `${PUBLIC_SITE_URL}/` : `${window.location.origin}/`;
+}
+
+// Google and Zoom sign-ins finish on big-pace-ledger.com: Google only sends
+// people back to the address it approved. From the phone app they open in a
+// browser sheet; from a solar system's own address (Fides' portal), in a new
+// tab, and onDone runs when the person comes back to this one. Anywhere
+// else this page itself goes to Google or Zoom and back.
+export const connectLeavesPage = () => !isNativeApp() && !onSolarSystemSite();
+export function openOnMainSite(path, onDone) {
+  window.open(`${PUBLIC_SITE_URL}${path}`, '_blank', 'noopener');
+  if (onDone) window.addEventListener('focus', () => onDone(), { once: true });
 }
 
 // Opens a page in an in-app Safari sheet (sign-in pages for Google and

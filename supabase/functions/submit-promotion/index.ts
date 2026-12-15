@@ -29,7 +29,7 @@
 // It uses ../_shared, so it can't be pasted into the Supabase editor.
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { APP_URL, env, SERVICE_ROLE_KEY, SUPABASE_URL } from '../_shared/env.ts';
+import { env, SERVICE_ROLE_KEY, siteUrl, SUPABASE_URL } from '../_shared/env.ts';
 import { json, preflight } from '../_shared/http.ts';
 import { signedInUser } from '../_shared/auth.ts';
 import { emailConfigured, sendEmail } from '../_shared/email.ts';
@@ -154,8 +154,10 @@ Deno.serve(async (req: Request) => {
     // Who hears about it: the person's solar system.
     let recipients = [AGENCY_EMAIL];
     let approver = 'A super admin';
+    let SITE = siteUrl(null); // the solar system's web address, for "Open PaceLedger"
     if (advisor?.solar_system_id) {
-      const { data: sys } = await admin.from('solar_systems').select('short_name, notify_email').eq('id', advisor.solar_system_id).maybeSingle();
+      const { data: sys } = await admin.from('solar_systems').select('short_name, notify_email, app_url').eq('id', advisor.solar_system_id).maybeSingle();
+      SITE = siteUrl(sys?.app_url);
       if (sys && sys.short_name !== 'BIG') {
         approver = 'A Super Manager';
         if (sys.notify_email) {
@@ -194,7 +196,7 @@ Deno.serve(async (req: Request) => {
 <p style="margin:0 0 8px;font-size:14px;font-weight:bold;color:#14202B">Results that earned it</p>
 <table role="presentation" style="border-collapse:collapse;width:100%;margin:0 0 20px;background:#FBF9F4;border-radius:8px">${resultRows}</table>
 <p style="margin:0 0 6px;font-size:13px;color:#7C8998">These are the numbers PaceLedger showed when it was submitted. ${esc(approver)} approves it in PaceLedger (Team &amp; admin, Team Pace, Promotion).</p>
-<p style="margin:0;font-size:13px"><a href="${esc(APP_URL)}" style="color:#24548A">Open PaceLedger</a> &middot; Reply to reach ${esc(submittedBy)}.</p>
+<p style="margin:0;font-size:13px"><a href="${esc(SITE)}" style="color:#24548A">Open PaceLedger</a> &middot; Reply to reach ${esc(submittedBy)}.</p>
 </div></body></html>`;
     const text = [
       `Promotion submitted for approval: ${name} to ${to ? `${to.name} (${to.key})` : row!.to_tier}`,
@@ -205,7 +207,7 @@ Deno.serve(async (req: Request) => {
       ...results.map(r => `- ${r.label}: ${r.result} (${r.met ? 'met' : 'not met'})`),
       '',
       `These are the numbers PaceLedger showed when it was submitted. ${approver} approves it in PaceLedger (Team & admin > Team Pace > Promotion).`,
-      APP_URL,
+      SITE,
     ].join('\n');
 
     const replyTo = submitter?.email || undefined;

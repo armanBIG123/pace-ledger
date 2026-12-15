@@ -5,7 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>PaceLedger</title>
     <meta name="theme-color" content="#13212E" />
-    <script>try { if (localStorage.getItem('pl.theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}</script>
+    <script>try { if (localStorage.getItem('pl.theme') === 'dark') document.documentElement.dataset.theme = 'dark'; } catch (e) {}
+      // A solar system's own address (src/lib/brand.js SITE_HOSTS): its colors before the page draws.
+      if ({ 'portal.fidesinsurancegroup.com': 'fides' }[location.hostname] === 'fides') { document.documentElement.dataset.brand = 'fides'; document.title = 'Fides Insurance Group'; }</script>
   </head>
   <body>
     <div id="root"></div>

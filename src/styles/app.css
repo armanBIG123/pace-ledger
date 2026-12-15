@@ -4264,3 +4264,12 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 :root[data-theme="dark"] .tr-chal-ic-recruits { background: #12233A; }
 .tr-desk-agent .tr-row-head { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .tr-desk-agent .tr-row-head > div { min-width: 0; }
+
+/* Sign-in on a solar system's own address (Fides' portal): its badge and name. */
+.tr-auth-card .tr-brand-own { flex-direction: column; gap: 10px; }
+.tr-auth-card .tr-brand-logo { width: 64px; height: 64px; box-shadow: 0 2px 10px rgba(14, 28, 48, .18); }
+.tr-auth-card .tr-brand-name { align-items: center; }
+.tr-auth-card .tr-brand-name b { color: var(--ink); font-size: 24px; }
+.tr-auth-card .tr-brand-name small { color: var(--brass-dark); font-size: 10px; }
+.tr-auth-note { margin: -8px 0 14px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--brass-wash); color: var(--ink); font-size: var(--text-sm); text-align: center; }
+.tr-auth-card .tr-brand-own + .tr-auth-sub { margin-top: 14px; }

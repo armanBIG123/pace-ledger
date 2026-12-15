@@ -27,7 +27,7 @@
 // Verify JWT stays off (the function checks who's signed in itself).
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { APP_URL, SERVICE_ROLE_KEY, SUPABASE_URL } from '../_shared/env.ts';
+import { SERVICE_ROLE_KEY, siteUrlForSystem, SUPABASE_URL } from '../_shared/env.ts';
 import { json, preflight } from '../_shared/http.ts';
 import { signedInUser } from '../_shared/auth.ts';
 import { emailConfigured, sendEmail } from '../_shared/email.ts';
@@ -100,6 +100,11 @@ Deno.serve(async (req: Request) => {
       return superAdmins(except);
     };
     const configured = emailConfigured();
+    // The web address of someone's solar system (Fides: its portal), for the email's link.
+    const siteOf = async (personId: string) => {
+      const { data } = await admin.from('profiles').select('solar_system_id').eq('id', personId).maybeSingle();
+      return siteUrlForSystem(admin, data && data.solar_system_id);
+    };
 
     // Urgent help ---------------------------------------------------------
     if (body.messageId) {
@@ -150,7 +155,7 @@ Deno.serve(async (req: Request) => {
       const names = recipients.map(p => p.display_name);
       const posterEmail = await emailOf(poster);
       const name = poster.display_name || 'Someone on your team';
-      const link = `${APP_URL}/chat/urgent`;
+      const link = `${await siteOf(userId)}/chat/urgent`;
       const subject = `Urgent help: ${name} needs a hand`;
       const facts: [string, string][] = [['From', `${name}${posterEmail ? `, ${posterEmail}` : ''}`], ['Posted', when(msg.created_at)]];
       const note = chain.length
@@ -195,7 +200,7 @@ Deno.serve(async (req: Request) => {
         ['Reported by', reporter[0]?.display_name || 'Someone'],
         ['Reason', report.reason || 'No reason given'],
       ];
-      const link = `${APP_URL}/chat/reports`;
+      const link = `${await siteOf(report.message_author || userId)}/chat/reports`;
       const note = 'Open Chat -> Reports to remove the message or keep it. Please look at it within 24 hours.';
       const html = page('A Chat message was reported', `Reported message from ${authorName}`, report.message_body, facts, note, link, 'Review in PaceLedger');
       const text = ['A Chat message was reported in PaceLedger:', '', report.message_body, '', ...facts.map(([k, v]) => `${k}: ${v}`), '', note, link].join('\n');
