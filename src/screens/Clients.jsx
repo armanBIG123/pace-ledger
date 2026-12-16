@@ -6,7 +6,7 @@
 // lists are under More. Stages and due dates come from lib/clients.js.
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLive } from '../data/live.js';
-import { Award, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, GitMerge, Hourglass, ListChecks, MessageCircle, NotebookPen, Pencil, Phone, Plus, Presentation, Search, Snowflake, UserPlus, Users, X } from 'lucide-react';
+import { Award, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronLeft, ChevronRight, Clock, GitMerge, Hourglass, ListChecks, MessageCircle, NotebookPen, Pencil, Phone, PhoneCall, Plus, Presentation, Search, Snowflake, UserPlus, Users, X } from 'lucide-react';
 import { addPolicyNote, fetchPolicyNotes, isRecruitType, isSaleType, linkAppointmentToProspect, logPresentedAppointment, persistFollowUp, updateNextContact, updatePolicyFields } from '../data/appointments.js';
 import { ALL_CHARACTERISTICS, insertProspect, prospectToAppointmentPrefill, updateProspect } from '../data/prospects.js';
 import { CLIENT_TOPICS, clientsKey, loadClientsData } from '../data/clientsData.js';
@@ -24,6 +24,7 @@ import { AppointmentsCard, LinksCard } from './clientProfileParts.jsx';
 import { QUICK_NOTE_TAGS } from '../lib/quickNotes.js';
 import { PolicyDetails, PolicyStatusChip } from '../components/policyDetails.jsx';
 import { ClientDetailsCard, DatesCard } from './clientBook.jsx';
+import { countMyOpenLeads, leadsOn } from '../data/leads.js';
 
 const firstOf = n => (n || '').trim().split(/\s+/)[0] || n;
 // "Not the same person" on a possible match, remembered on this device
@@ -72,9 +73,22 @@ function StageBar({ counts, on, onPick }) {
   );
 }
 
+// Leads (Clients → Leads), with how many new leads and call backs are yours.
+// Hidden until you have some; Leads is always under More too. Only where
+// leads are on (Fides).
+function LeadsPill({ userId, onOpen }) {
+  const live = useLive(['leads-open', userId], () => countMyOpenLeads(userId), { topics: ['leads'] });
+  if (!live.data) return null;
+  return (
+    <button type="button" className="tr-cl-pill tr-cl-pill-leads" onClick={onOpen}>
+      <PhoneCall size={13} aria-hidden="true" /> Leads to call <span className="tr-cl-count">{live.data}</span>
+    </button>
+  );
+}
+
 // More: the stages that sit off the bar, and the older lists.
-const OTHER_LISTS = [['names', 'Prospecting tools'], ['booked', 'Appointments by week'], ['outcome', 'Outcomes and reschedules'], ['followup', 'Intake forms and recruit links'], ['won', 'Submitted and issued premium']];
-function ClientsMore({ counts, onFilter, onOpenList }) {
+const OTHER_LISTS = [['leads', 'Leads'], ['names', 'Prospecting tools'], ['booked', 'Appointments by week'], ['outcome', 'Outcomes and reschedules'], ['followup', 'Intake forms and recruit links'], ['won', 'Submitted and issued premium']];
+function ClientsMore({ counts, onFilter, onOpenList, withLeads }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -101,7 +115,7 @@ function ClientsMore({ counts, onFilter, onOpenList }) {
             </button>
           ))}
           {onOpenList ? <span className="tr-cl-more-label">Other lists</span> : null}
-          {onOpenList ? OTHER_LISTS.map(([k, label]) => (
+          {onOpenList ? OTHER_LISTS.filter(([k]) => k !== 'leads' || withLeads).map(([k, label]) => (
             <button key={k} type="button" role="menuitem" className="tr-more-item" onClick={() => go(() => onOpenList(k))}>{label}</button>
           )) : null}
         </span>
@@ -745,7 +759,8 @@ export function ClientsBody({ user, selected, onSelect, onLogAppointment, intent
             {filterLabel(filter)} <span className="tr-cl-count">{counts[filter]}</span> <X size={13} aria-hidden="true" />
           </button>
         ) : null}
-        <ClientsMore counts={counts} onFilter={f => { setQuery(''); setFilter(f); }} onOpenList={onOpenList} />
+        {onOpenList && leadsOn(user) ? <LeadsPill userId={user.id} onOpen={() => onOpenList('leads')} /> : null}
+        <ClientsMore counts={counts} onFilter={f => { setQuery(''); setFilter(f); }} onOpenList={onOpenList} withLeads={leadsOn(user)} />
         <p className="tr-cl-subbar-hint">{filter === 'all' ? 'Log an appointment when you book someone. Log the outcome after it happens.' : 'Showing one stage. Tap it again, or Everyone, to see everyone.'}</p>
       </div>
       {flashEl}

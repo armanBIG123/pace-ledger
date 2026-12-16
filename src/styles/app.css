@@ -4313,3 +4313,72 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-auth-card .tr-brand-name small { color: var(--brass-dark); font-size: 10px; }
 .tr-auth-note { margin: -8px 0 14px; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--brass-wash); color: var(--ink); font-size: var(--text-sm); text-align: center; }
 .tr-auth-card .tr-brand-own + .tr-auth-sub { margin-top: 14px; }
+
+/* Leads (Clients → Leads) */
+.tr-leads { display: flex; flex-direction: column; gap: 12px; }
+.tr-leads-head { align-items: center; gap: 12px; }
+.tr-leads-head .tr-h2 { margin: 0; }
+.tr-leads-head-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.tr-leads-states { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tr-leads-states .tr-cl-pill { min-width: 44px; justify-content: center; }
+.tr-lead-office-note { margin: 6px 0 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--paper-dim); color: var(--slate); font-size: var(--text-sm); }
+.tr-leads-give input[type=text] { flex: 1 1 220px; min-width: 0; }
+.tr-leads-filters { margin: 0; }
+.tr-leads-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.tr-lead { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }
+.tr-lead-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.tr-lead-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tr-lead-who strong { color: var(--ink); font-size: var(--text-lg); }
+.tr-lead-age { flex: none; font-size: var(--text-sm); color: var(--slate); white-space: nowrap; }
+.tr-lead-fresh { color: var(--green-dark); font-weight: 600; }
+.tr-lead-old { color: var(--rust); }
+.tr-lead-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tr-lead-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.tr-pill-good { border-color: var(--green) !important; color: var(--green-dark) !important; }
+.tr-lead-extra summary { cursor: pointer; font-size: var(--text-sm); color: var(--slate); }
+.tr-lead-extra pre { margin: 6px 0 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--paper); font: inherit; font-size: var(--text-sm); white-space: pre-wrap; }
+.tr-leads-table { width: 100%; font-size: var(--text-md); font-variant-numeric: tabular-nums; }
+.tr-leads-good { color: var(--green-dark); font-weight: 600; }
+.tr-leads-give { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.tr-leads-pick { list-style: none; margin: 0; padding: 0; max-height: 480px; overflow: auto; }
+.tr-leads-pick li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.tr-leads-upload { max-width: 720px; }
+.tr-leads-upload input[type=file] { margin: 8px 0; }
+.tr-leads-map { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.tr-leads-split { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.tr-leads-sum { margin: 8px 0 0; }
+.tr-cl-pill-leads { border-color: var(--brass) !important; }
+@media (max-width: 640px) {
+  .tr-leads-table { display: block; overflow-x: auto; }
+}
+
+/* Track Production → Agency book */
+.tr-book { display: flex; flex-direction: column; gap: 12px; }
+.tr-book-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
+.tr-book-bar .tr-btn { margin-left: auto; }
+.tr-book-period { min-width: 180px; margin: 0; }
+.tr-book-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tr-book-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.tr-book-tile strong { font-size: var(--text-xl); color: var(--ink); font-variant-numeric: tabular-nums; }
+.tr-book-table td, .tr-book-table th { font-variant-numeric: tabular-nums; }
+.tr-book-warn { border-left: 3px solid var(--rust); }
+.tr-book-warn .tr-cl-h { display: flex; align-items: center; gap: 6px; color: var(--rust); }
+.tr-book-list { margin: 6px 0 0; padding-left: 18px; font-size: var(--text-md); }
+@media (max-width: 720px) { .tr-book-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Website recruiting: your Fides website link and the applications. */
+.tr-weblink .tr-invite-title { display: flex; align-items: center; gap: 6px; }
+.tr-weblink-edit { margin-top: 8px; }
+.tr-apps-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.tr-apps-head h3 { display: flex; align-items: center; gap: 6px; }
+.tr-apps-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.tr-apps-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--tr-line, rgba(0,0,0,.08)); }
+.tr-apps-row:first-child { border-top: 0; }
+.tr-apps-main { flex: 1; min-width: 0; }
+.tr-apps-name { padding: 0; }
+.tr-apps-when { margin-left: 8px; font-size: 12.5px; opacity: .7; }
+.tr-apps-facts { font-size: 13px; opacity: .8; margin-top: 2px; }
+.tr-apps-more { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.tr-apps-msg { flex-basis: 100%; margin: 4px 0 0; font-style: italic; }
+.tr-apps-status select { min-width: 130px; }
+.tr-apps-not_a_fit, .tr-apps-joined { opacity: .65; }

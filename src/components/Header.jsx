@@ -11,6 +11,8 @@ import { fmtPhone } from '../lib/phone.js';
 import { phoneDigits } from '../lib/personEdits.js';
 import { avatarUrl, removeAllMyAvatarFiles } from '../data/avatars.js';
 import { InviteShare } from './invites.jsx';
+import { WebsiteLink } from './websiteRecruiting.jsx';
+import { usesFidesWebsite } from '../lib/applications.js';
 import { ProfilePhoto } from './profilePhoto.jsx';
 import { hasTool, isGalaxyAdmin, roleLabel } from '../lib/roles.js';
 import { BrandMark } from './brandMark.jsx';
@@ -195,6 +197,8 @@ export function InviteSomeone({ user, startOpen = false, onCancel }) {
     return <button type="button" className="tr-btn tr-btn-ghost tr-btn-block" style={{ marginBottom: 8 }} onClick={() => setOpen(true)}><UserPlus size={15} /> Invite someone to your team</button>;
   }
   return (
+    <>
+    {usesFidesWebsite(user) && <WebsiteLink user={user} compact />}
     <div className="tr-invite-box" style={{ marginBottom: 12 }}>
       <div className="tr-invite-title">Invite someone to your team</div>
       {invite ? (
@@ -221,6 +225,7 @@ export function InviteSomeone({ user, startOpen = false, onCancel }) {
         </>
       )}
     </div>
+    </>
   );
 }
 

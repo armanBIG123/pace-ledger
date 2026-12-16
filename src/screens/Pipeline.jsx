@@ -12,6 +12,8 @@ import { MyAppointmentsBody } from './Appointments.jsx';
 import { OpenRequirementsBody } from './appointments/SubmittedPremium.jsx';
 import { FollowUpBody } from './FollowUp.jsx';
 import { ClientsBody } from './Clients.jsx';
+import { LeadsBody } from './Leads.jsx';
+import { leadsOn } from '../data/leads.js';
 
 // Which Follow Up lists each older list offers (the first is where it opens).
 export const OUTCOME_VIEWS = ['nolog', 'presented', 'reschedule', 'not_completed', 'completed', 'all'];
@@ -20,7 +22,7 @@ export const FOLLOWUP_VIEWS = ['needs', 'nointake', 'sent', 'received', 'recruit
 // title, except submitted and issued premium.
 const LIST_TITLES = {
   names: 'Prospecting tools', booked: 'Appointments', outcome: 'Outcomes and reschedules',
-  followup: 'Intake forms and recruit links', won: 'Submitted and issued premium',
+  followup: 'Intake forms and recruit links', won: 'Submitted and issued premium', leads: 'Leads',
 };
 
 function WonStage({ user }) {
@@ -47,7 +49,7 @@ function WonStage({ user }) {
 // elsewhere (search, + New, Today) for the screen behind a list. client is
 // { key, name } or null.
 export function PipelineBody({ user, stage, onStage, client, onClient, intentFor, clearIntent, prefillData, onPrefillConsumed, cameFrom, onReturn, onLogAppointment }) {
-  if (stage === 'clients' || !LIST_TITLES[stage]) {
+  if (stage === 'clients' || !LIST_TITLES[stage] || (stage === 'leads' && !leadsOn(user))) {
     return (
       <ClientsBody user={user} selected={client ? client.key : null} onSelect={(key, name) => { onClient(key ? { key, name } : null); window.scrollTo(0, 0); }}
         onLogAppointment={onLogAppointment} intent={intentFor('clients')} onIntentConsumed={clearIntent} onOpenList={onStage} />
@@ -67,6 +69,8 @@ export function PipelineBody({ user, stage, onStage, client, onClient, intentFor
     body = <FollowUpBody user={user} views={OUTCOME_VIEWS} initialIntent={intentFor('followup')} onIntentConsumed={clearIntent} onScheduleNext={onLogAppointment} />;
   } else if (stage === 'followup') {
     body = <FollowUpBody user={user} views={FOLLOWUP_VIEWS} initialIntent={intentFor('followup')} onIntentConsumed={clearIntent} onScheduleNext={onLogAppointment} />;
+  } else if (stage === 'leads') {
+    body = <LeadsBody user={user} onLogAppointment={onLogAppointment} onOpenClient={(key, name) => { onClient({ key, name }); onStage('clients'); }} />;
   } else {
     body = <WonStage user={user} />;
   }
