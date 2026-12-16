@@ -34,8 +34,10 @@ export default function App() {
   // component, so its hooks always run in the same order.
   // The old workers.dev address still serves the app; send everyone to the
   // real domain (keeping any ?intake=, ?zoom=… on the URL) so sign-ins,
-  // Google's redirect and Zoom's all happen on big-pace-ledger.com.
-  if (window.location.hostname.endsWith('.workers.dev')) {
+  // Google's redirect and Zoom's all happen on big-pace-ledger.com. A pull
+  // request's preview (<branch>-pace-ledger.….workers.dev) stays put, so it
+  // can be tried before merging.
+  if (/^pace-ledger\.[^.]+\.workers\.dev$/.test(window.location.hostname)) {
     window.location.replace(`https://big-pace-ledger.com${window.location.pathname}${window.location.search}${window.location.hash}`);
     return null;
   }
