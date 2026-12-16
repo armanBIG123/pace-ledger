@@ -7,7 +7,7 @@ import { isNativeApp, onSolarSystemSite, openInBrowserSheet, openOnMainSite } fr
 // calendar — a live month view of every appointment's actual date/time
 // ---------------------------------------------------------------------
 
-export const GOOGLE_CLIENT_ID = '106061643707-avmoqp1oe5idqdioocen9vnpsqd9i82l.apps.googleusercontent.com';
+export const GOOGLE_CLIENT_ID = '790568115551-f9sntm3nrj9206fjqak8p20bck007cs8.apps.googleusercontent.com';
 
 // Google Calendar and Zoom both follow the identical connect / check
 // status / disconnect shape, differing only in which table and which
