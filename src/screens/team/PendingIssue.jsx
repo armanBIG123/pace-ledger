@@ -6,7 +6,8 @@
 import { useState } from 'react';
 import { idsKey, useLive } from '../../data/live.js';
 import { createPortal } from 'react-dom';
-import { fetchPolicyNotesFor, fetchSoldPolicies, isPolicyIssued } from '../../data/appointments.js';
+import { fetchPolicyNotesFor, fetchSoldPolicies, isPolicyPending } from '../../data/appointments.js';
+import { policySummary, statusLabel } from '../../lib/policies.js';
 import { fmtDisplayDate, todayStr } from '../../lib/dates.js';
 import { fmtCurrency } from '../../lib/format.js';
 import { ComposeEmail } from '../../components/email.jsx';
@@ -36,7 +37,7 @@ export function PendingIssueView({ user, members }) {
     const ids = new Set(members.map(m => m.id));
     const sold = await fetchSoldPolicies();
     const pending = sold
-      .filter(p => ids.has(p.userId) && !isPolicyIssued(p))
+      .filter(p => ids.has(p.userId) && isPolicyPending(p))
       .sort((a, b) => (a.appointmentDate || '').localeCompare(b.appointmentDate || ''));
     const notes = await fetchPolicyNotesFor(pending.map(p => p.id));
     const byPolicy = new Map();
@@ -86,7 +87,9 @@ export function PendingIssueView({ user, members }) {
                     <strong>{p.client}</strong> <span className="tr-mono tr-pend-premium">{Number(p.targetPremium) > 0 ? fmtCurrency(Number(p.targetPremium)) : 'no premium entered'}</span>
                     <span className="tr-rec-context">{advisor.display_name || 'Someone on your team'} · submitted {shortDate(p.appointmentDate)} ({days === 0 ? 'today' : `${days} day${days === 1 ? '' : 's'}`})</span>
                   </div>
+                  {policySummary(p, fmtCurrency) ? <div className="tr-rec-detail">{policySummary(p, fmtCurrency)}</div> : null}
                   <div className="tr-rec-detail">
+                    {p.policyStatus ? <>{statusLabel(p.policyStatus)} · </> : null}
                     {flag ? <><span className={`tr-rec-flagtext tr-rec-flagtext-${flag}`}>{flag === 'late' ? 'Waiting 2+ weeks' : 'Waiting a week'}</span> · </> : null}
                     {whatsLeft(p)}
                   </div>

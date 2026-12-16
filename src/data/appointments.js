@@ -7,6 +7,7 @@ import { cachedLoad, invalidateAppointments } from './apptCache.js';
 import { selectAll } from './paged.js';
 import { tidyName } from '../lib/names.js';
 import { dateSetMeta, defaultDateSetOption } from '../lib/pace.js';
+import { isPolicyClosed } from '../lib/policies.js';
 import { addDays, apptEndMs, detectTimezone, fmtDate, fmtDisplayDate, LEGACY_APPT_MINUTES, parseDate, todayStr, weekStartOf } from '../lib/dates.js';
 
 // ---------------------------------------------------------------------
@@ -74,6 +75,17 @@ export function rowToRecord(row) {
     // nextContactReady: the database has the column (it's only ever saved then).
     nextContactOn: row.next_contact_on || '',
     nextContactReady: Object.prototype.hasOwnProperty.call(row, 'next_contact_on'),
+    // Book of business (lib/policies.js): the carrier, product, face amount,
+    // policy number, draft date and where it stands with the carrier.
+    // policyReady: the database has these columns.
+    carrier: row.carrier || '',
+    productType: row.product_type || '',
+    faceAmount: row.face_amount != null ? Number(row.face_amount) : null,
+    policyNumber: row.policy_number || '',
+    draftDate: row.draft_date || '',
+    policyStatus: row.policy_status || '',
+    policyStatusAt: row.policy_status_at || null,
+    policyReady: Object.prototype.hasOwnProperty.call(row, 'policy_status'),
   };
 }
 
@@ -138,9 +150,17 @@ function lengthOf(form) {
 
 // A sold policy moves from "Submitted Premium" to "Issued Premium" once the
 // effective date has arrived AND requirements are marked complete —
-// computed live, nothing needs to manually "move" it.
+// computed live, nothing needs to manually "move" it. A status from the
+// carrier wins: Issued is issued; declined, withdrawn, lapsed or charged
+// back is off the books (isPolicyClosed), neither issued nor pending.
 export function isPolicyIssued(a) {
+  if (isPolicyClosed(a)) return false;
+  if (a.policyStatus === 'issued') return true;
   return !!a.effectiveDate && a.effectiveDate <= todayStr() && a.requirementsCompleted === true;
+}
+// Still waiting on the carrier: sold, not issued, not off the books.
+export function isPolicyPending(a) {
+  return !isPolicyClosed(a) && !isPolicyIssued(a);
 }
 
 // Every appointment marked "Sale" in its follow-up is a policy. Row Level
@@ -176,6 +196,13 @@ export async function updatePolicyFields(id, fields) {
   const payload = {};
   if ('effectiveDate' in fields) payload.effective_date = fields.effectiveDate || null;
   if ('requirementsCompleted' in fields) payload.requirements_completed = !!fields.requirementsCompleted;
+  // Book of business (lib/policies.js cleanPolicyDetails).
+  if ('carrier' in fields) payload.carrier = fields.carrier || null;
+  if ('productType' in fields) payload.product_type = fields.productType || null;
+  if ('faceAmount' in fields) payload.face_amount = fields.faceAmount == null || fields.faceAmount === '' ? null : Number(fields.faceAmount);
+  if ('policyNumber' in fields) payload.policy_number = fields.policyNumber || null;
+  if ('draftDate' in fields) payload.draft_date = fields.draftDate || null;
+  if ('policyStatus' in fields) payload.policy_status = fields.policyStatus || null;
   const { error } = await supabase.from('appointments').update(payload).eq('id', id);
   invalidateAppointments();
   return !error;

@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import { fmtApptDateTime, fmtDisplayDate } from '../../lib/dates.js';
 import { fmtCurrency } from '../../lib/format.js';
-import { addPolicyNote, fetchPolicyNotes, fetchSoldPolicies, isPolicyIssued, updatePolicyFields } from '../../data/appointments.js';
+import { addPolicyNote, fetchPolicyNotes, fetchSoldPolicies, isPolicyIssued, isPolicyPending, updatePolicyFields } from '../../data/appointments.js';
+import { PolicyDetails, PolicyStatusChip } from '../../components/policyDetails.jsx';
 import { useLive } from '../../data/live.js';
 import { openPicker, SkelBlock, SkeletonCards, TitleInfo } from '../../components/ui.jsx';
 
@@ -52,8 +53,12 @@ export function PolicyCard({ policy, canEdit, currentUser, onSaved }) {
           <strong>{policy.client}</strong>
           <div className="tr-note">{policy.presenter ? `${policy.presenter} · ` : ''}Submitted {fmtApptDateTime(policy)}</div>
         </div>
-        <div className="tr-mono tr-policy-premium">{fmtCurrency(policy.targetPremium)}</div>
+        <div className="tr-policy-head-right">
+          <PolicyStatusChip appt={policy} issued={isPolicyIssued(policy)} />
+          <div className="tr-mono tr-policy-premium">{fmtCurrency(policy.targetPremium)}</div>
+        </div>
       </div>
+      <PolicyDetails appt={policy} canEdit={canEdit} onSaved={onSaved} />
       <div className="tr-policy-fields">
         <label className="tr-field">
           <span>Effective date</span>
@@ -106,7 +111,7 @@ export function OpenRequirementsBody({ view, user, mineOnly = false, head = true
 
   const filtered = policies
     .filter(p => !mineOnly || p.userId === user.id)
-    .filter(p => (view === 'issued' ? isPolicyIssued(p) : !isPolicyIssued(p)))
+    .filter(p => (view === 'issued' ? isPolicyIssued(p) : isPolicyPending(p)))
     .sort((a, b) => b.appointmentDate.localeCompare(a.appointmentDate));
 
   return (

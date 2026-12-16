@@ -126,6 +126,12 @@ export function rowToProspect(row) {
     markedSold: row.marked_sold || false, markedRecruited: row.marked_recruited || false,
     // Who on your list gave you this name (migration-client-referrals.sql).
     referredById: row.referred_by_id || '',
+    // A client's own details (book of business): date of birth, state and
+    // beneficiaries. detailsReady: the database has these columns.
+    dateOfBirth: row.date_of_birth || '',
+    state: row.state || '',
+    beneficiaries: row.beneficiaries || '',
+    detailsReady: Object.prototype.hasOwnProperty.call(row, 'date_of_birth'),
   };
   ALL_CHARACTERISTICS.forEach(c => { rec[c.key] = !!row[c.dbCol]; });
   return rec;
@@ -187,6 +193,21 @@ export async function updateProspect(id, form) {
   ALL_CHARACTERISTICS.forEach(c => { payload[c.dbCol] = !!form[c.key]; });
   const { data, error } = await supabase.from('prospects').update(payload).eq('id', id).select().single();
   if (error) return { ok: false, error: error.message };
+  return { ok: true, record: rowToProspect(data) };
+}
+
+// A client's date of birth, state and beneficiaries (lib/policies.js
+// cleanClientDetails). Their age follows the date of birth.
+export async function updateClientDetails(id, { dateOfBirth, state, beneficiaries }) {
+  const payload = { date_of_birth: dateOfBirth || null, state: state || null, beneficiaries: beneficiaries || null };
+  if (dateOfBirth) {
+    const b = new Date(`${dateOfBirth}T12:00:00`), n = new Date();
+    let age = n.getFullYear() - b.getFullYear();
+    if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) age -= 1;
+    if (age >= 0 && age <= 120) payload.age = age;
+  }
+  const { data, error } = await supabase.from('prospects').update(payload).eq('id', id).select().single();
+  if (error) return { ok: false, error: /date_of_birth|beneficiaries|column/.test(error.message || '') ? 'This needs the latest database update. Ask Claude to check the migrations ran.' : error.message };
   return { ok: true, record: rowToProspect(data) };
 }
 
