@@ -15,6 +15,7 @@ import { fetchTeamMembers } from '../../data/team.js';
 import { SkeletonTable, TitleInfo, WeekNav } from '../../components/ui.jsx';
 import { useLive } from '../../data/live.js';
 import { PendingIssueView } from './PendingIssue.jsx';
+import { AgencyBookView } from './AgencyBook.jsx';
 import { FoldedPeople, NoMatches, PeopleToolbar, SortHeader, useHideEmpty, usePeopleRows, useSort } from '../../components/peopleList.jsx';
 import { applyAppointmentEdit, openAppointment, useAppointmentEdits } from '../../components/appointmentPanel.jsx';
 
@@ -132,8 +133,23 @@ export function TrackProductionBody({ user }) {
     <div className="tr-seg tr-seg-view" role="group" aria-label="Show">
       <button type="button" className={view === 'week' ? 'tr-seg-on' : ''} aria-pressed={view === 'week'} onClick={() => setView('week')}>This week</button>
       <button type="button" className={view === 'pending' ? 'tr-seg-on' : ''} aria-pressed={view === 'pending'} onClick={() => setView('pending')}>Submitted, not issued</button>
+      <button type="button" className={view === 'book' ? 'tr-seg-on' : ''} aria-pressed={view === 'book'} onClick={() => setView('book')}>Agency book</button>
     </div>
   );
+
+  if (view === 'book') {
+    return (
+      <>
+        <div className="tr-row-head tr-screen-head">
+          <TitleInfo title="Track Production" info="Your whole team over a month, a quarter or a year: submitted and issued premium, what's waiting on carriers and placement, by agent and by carrier. Each policy counts on the day it was sold. A split sale counts for both people, each with their share." />
+        </div>
+        {switcher}
+        {loading ? <SkeletonTable rows={5} cols={5} /> : members.length === 0 ? (
+          <div className="tr-card"><p className="tr-empty">No team members yet.</p></div>
+        ) : <AgencyBookView user={user} members={members} />}
+      </>
+    );
+  }
 
   if (view === 'pending') {
     return (

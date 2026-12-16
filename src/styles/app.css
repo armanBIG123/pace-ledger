@@ -4343,3 +4343,17 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 @media (max-width: 640px) {
   .tr-leads-table { display: block; overflow-x: auto; }
 }
+
+/* Track Production → Agency book */
+.tr-book { display: flex; flex-direction: column; gap: 12px; }
+.tr-book-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
+.tr-book-bar .tr-btn { margin-left: auto; }
+.tr-book-period { min-width: 180px; margin: 0; }
+.tr-book-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.tr-book-tile { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; }
+.tr-book-tile strong { font-size: var(--text-xl); color: var(--ink); font-variant-numeric: tabular-nums; }
+.tr-book-table td, .tr-book-table th { font-variant-numeric: tabular-nums; }
+.tr-book-warn { border-left: 3px solid var(--rust); }
+.tr-book-warn .tr-cl-h { display: flex; align-items: center; gap: 6px; color: var(--rust); }
+.tr-book-list { margin: 6px 0 0; padding-left: 18px; font-size: var(--text-md); }
+@media (max-width: 720px) { .tr-book-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

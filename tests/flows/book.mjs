@@ -170,7 +170,7 @@ try {
 
   // ---- 6. The leader sees carrier and status on Submitted, not issued ----
   const db = base();
-  Object.assign(db.appointments.find(a => a.id === 'ap-lou'), { carrier: 'AFLAC', product_type: 'final_expense', face_amount: 15000, policy_number: 'FE-88123', policy_status: 'approved' });
+  Object.assign(db.appointments.find(a => a.id === 'ap-lou'), { carrier: 'Corebridge', product_type: 'final_expense', face_amount: 15000, policy_number: 'FE-88123', policy_status: 'approved' });
   Object.assign(db.appointments.find(a => a.id === 'ap-gus'), { policy_status: 'withdrawn' });
   page = await open(DANA, db, '/team/production');
   await page.locator('header').waitFor({ timeout: 15000 });
@@ -178,9 +178,26 @@ try {
   await page.getByRole('button', { name: 'Submitted, not issued' }).first().click();
   await page.waitForTimeout(1000);
   const pend = (await page.locator('main').innerText()).replace(/\s+/g, ' ');
-  ok(/Lou Diaz/.test(pend) && /AFLAC · Final expense · \$15,000 face · #FE-88123/.test(pend) && /Approved/.test(pend), 'the leader sees the carrier, product, face, number and status');
+  ok(/Lou Diaz/.test(pend) && /Corebridge · Final expense · \$15,000 face · #FE-88123/.test(pend) && /Approved/.test(pend), 'the leader sees the carrier, product, face, number and status');
   ok(!/Gus Hale/.test(pend), 'a withdrawn policy isn’t waiting on the carrier');
   await shot(page, `${SHOTS}/05-leader-pending.png`, { fullPage: true });
+
+  // ---- 7. Agency book: the team over a period, by agent and carrier ----
+  await page.getByRole('button', { name: 'Agency book' }).click();
+  await page.waitForTimeout(800);
+  await page.locator('.tr-book-period select').selectOption('year');
+  await page.waitForTimeout(300);
+  const tiles = (await page.locator('.tr-book-tiles').innerText()).replace(/\s+/g, ' ');
+  console.log('   tiles:', tiles);
+  ok(/Submitted \$2,100 2 policies/.test(tiles) && /Waiting on carriers \$1,200 1 policy/.test(tiles) && /Placement 0% 1 declined, withdrawn or lapsed/.test(tiles), 'tiles: submitted, waiting, placement (Ida’s sale is over a year old)');
+  const agents = (await page.locator('.tr-book-table').first().innerText()).replace(/\s+/g, ' ');
+  ok(/Pat Quinn \$2,100 · 2/.test(agents), 'by agent: Pat');
+  const carriers = (await page.locator('.tr-book-table').nth(1).innerText()).replace(/\s+/g, ' ');
+  ok(!/CICA/.test(carriers) && /Corebridge \$1,200 · 1/.test(carriers) && /No carrier entered \$900 · 1/.test(carriers), 'by carrier: ' + carriers);
+  const warn = (await page.locator('.tr-book-warn').innerText()).replace(/\s+/g, ' ');
+  ok(/Written without a writing number/.test(warn) && /Pat Quinn · Corebridge · Lou Diaz/.test(warn), 'can-sell: Lou written with Corebridge, where Pat has no writing number');
+  await shot(page, `${SHOTS}/06-agency-book.png`, { fullPage: true });
+  ok(errs(page).length === 0, 'no errors: ' + errs(page).join(' | '));
   await page.close();
 } catch (e) {
   failures++; console.log('FAIL (crash)', e.message.split('\n')[0]);
