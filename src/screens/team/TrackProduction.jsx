@@ -10,6 +10,7 @@ import { fetchRecruitSignups } from '../../data/recruits.js';
 import { downloadCSV, fmtCurrency } from '../../lib/format.js';
 import { creditRows, splitLabel } from '../../lib/credit.js';
 import { fetchAppointmentsHeldInWeek, isPolicyIssued } from '../../data/appointments.js';
+import { isPolicyClosed, policySummary, statusLabel } from '../../lib/policies.js';
 import { fetchTeamMembers } from '../../data/team.js';
 import { SkeletonTable, TitleInfo, WeekNav } from '../../components/ui.jsx';
 import { useLive } from '../../data/live.js';
@@ -48,7 +49,7 @@ function ProductionDetail({ sold, recruited, joined, premium, nameOf }) {
             {byTime(sold).map(a => (
               <li key={a.id}>
                 <div className="tr-prod-line"><button type="button" className="tr-appt-client-btn" onClick={() => openAppointment(a.source || a)}><strong>{a.client}</strong></button><span className="tr-mono">{Number(a.targetPremium) > 0 ? fmtCurrency(Number(a.targetPremium)) : 'No premium entered'}</span></div>
-                <div className="tr-prod-sub">{fmtApptDateTime(a)}{withWhom(a)}{splitNote(a, nameOf)} · {isPolicyIssued(a) ? 'issued' : 'not issued yet'}</div>
+                <div className="tr-prod-sub">{fmtApptDateTime(a)}{withWhom(a)}{splitNote(a, nameOf)}{policySummary(a, fmtCurrency) ? ` · ${policySummary(a, fmtCurrency)}` : ''} · {isPolicyClosed(a) ? statusLabel(a.policyStatus).toLowerCase() : isPolicyIssued(a) ? 'issued' : 'not issued yet'}</div>
               </li>
             ))}
           </ul>

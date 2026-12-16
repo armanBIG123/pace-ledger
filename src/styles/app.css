@@ -456,6 +456,7 @@ a.tr-mt-phone:hover { color: var(--brass-dark); text-decoration: underline; }
 /* open requirements: policy cards */
 .tr-policy-card { display: flex; flex-direction: column; gap: 14px; }
 .tr-policy-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.tr-policy-head-right { display: flex; align-items: center; gap: 10px; }
 .tr-policy-premium { font-size: var(--text-lg); font-weight: 600; color: var(--brass-dark); }
 .tr-policy-fields { display: flex; flex-wrap: wrap; gap: 20px; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .tr-policy-notes { display: flex; flex-direction: column; gap: 10px; }
@@ -2266,6 +2267,22 @@ a.tr-mt-phone:hover { color: var(--brass-dark); text-decoration: underline; }
 .tr-cl-about dt { color: var(--slate-light); }
 .tr-cl-about dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .tr-cl-inline { margin: 0; font-size: var(--text-md); }
+.tr-cl-prewrap { white-space: pre-wrap; }
+/* Book of business: policy details, client details, birthdays and anniversaries */
+.tr-pol-details { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 6px 0 4px; }
+.tr-pol-dl { width: 100%; }
+.tr-pol-row { display: contents; }
+.tr-pol-form { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); }
+.tr-pol-form .tr-form-actions { margin-top: 0; }
+.tr-pol-form textarea { width: 100%; font: inherit; }
+.tr-cl-dates { list-style: none; margin: 0; padding: 4px 0; }
+.tr-cl-dates li + li { border-top: 1px solid var(--line); }
+.tr-cl-date-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: none; border: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.tr-cl-date-row > svg { flex: none; color: var(--brass-dark); }
+.tr-cl-date-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tr-cl-date-main strong { color: var(--ink); font-size: var(--text-md); }
+.tr-cl-date-when { flex: none; font-size: var(--text-sm); color: var(--slate); white-space: nowrap; }
+.tr-cl-date-today { color: var(--green-dark); font-weight: 600; }
 .tr-cl-notes { margin: 4px 0 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--paper); white-space: pre-wrap; font-size: var(--text-md); }
 .tr-pay-head { align-items: flex-start; gap: 12px; margin-bottom: 10px; }
 .tr-pay-head .tr-cl-muted { margin-top: 2px; }

@@ -22,6 +22,8 @@ import { askText } from '../components/confirm.jsx';
 import { ProspectForm } from './Prospecting.jsx';
 import { AppointmentsCard, LinksCard } from './clientProfileParts.jsx';
 import { QUICK_NOTE_TAGS } from '../lib/quickNotes.js';
+import { PolicyDetails, PolicyStatusChip } from '../components/policyDetails.jsx';
+import { ClientDetailsCard, DatesCard } from './clientBook.jsx';
 
 const firstOf = n => (n || '').trim().split(/\s+/)[0] || n;
 // "Not the same person" on a possible match, remembered on this device
@@ -243,14 +245,15 @@ function PolicyCard({ pol, c, user, nameOf, onChanged }) {
     <section className="tr-card tr-cl-card" id={`cl-policy-${a.id}`} aria-labelledby={`cl-pol-h-${a.id}`}>
       <div className="tr-row-head">
         <h3 className="tr-cl-h" id={`cl-pol-h-${a.id}`}>Policy</h3>
-        <span className={`tr-cl-chip tr-cl-chip-${pol.issued ? 'client' : 'pending'}`}>{pol.issued ? 'Issued' : 'Pending issue'}</span>
+        <PolicyStatusChip appt={a} issued={pol.issued} />
       </div>
       <p className="tr-cl-premium">{pol.premium ? fmtCurrency(pol.premium) : 'Premium not entered'} {pol.premium ? <span>target premium</span> : null}</p>
       <p className="tr-cl-muted">Sold {dayWord(new Date(`${pol.soldOn}T12:00:00`).getTime())} · {pol.effectiveDate ? `effective ${dayWord(new Date(`${pol.effectiveDate}T12:00:00`).getTime())}` : 'effective date not set'}</p>
       {pol.split ? (
         <p className="tr-cl-split">Split {pol.myPercent}/{100 - pol.myPercent} with {partner}{pol.premium ? (pol.myPercent === 50 ? `: ${share(50)} each` : `: ${share(pol.myPercent)} yours, ${share(100 - pol.myPercent)} theirs`) : ''}</p>
       ) : null}
-      {mine ? (
+      <PolicyDetails appt={a} canEdit={mine} onSaved={onChanged} />
+      {mine && !pol.closed ? (
         <div className="tr-cl-policy-edit">
           <label className="tr-checkbox-field">
             <input type="checkbox" checked={req} disabled={busy} onChange={e => { setReq(e.target.checked); save({ requirementsCompleted: e.target.checked }); }} />
@@ -262,9 +265,9 @@ function PolicyCard({ pol, c, user, nameOf, onChanged }) {
           </label>
           {!pol.issued ? <p className="tr-cl-muted">It counts as issued once the effective date is here and every requirement is done.</p> : null}
         </div>
-      ) : (
+      ) : !mine ? (
         <p className="tr-cl-muted">Requirements {pol.requirementsCompleted ? 'done' : 'open'}. {firstOf(c.owner.name) || 'The advisor'} keeps this up to date.</p>
-      )}
+      ) : null}
       <div className="tr-cl-pnotes">
         {notes && notes.length ? (
           <ul>
@@ -362,7 +365,7 @@ export function ClientsBody({ user, selected, onSelect, onLogAppointment, intent
     else if (action.kind === 'logPresented') setOutcome({ appt: action.appt, presenter: true });
     else if (action.kind === 'policy') {
       if (selected !== c.key) pick(c.key);
-      const pol = c.policies.find(x => !x.issued) || c.policies[0];
+      const pol = c.policies.find(x => !x.issued && !x.closed) || c.policies[0];
       setTimeout(() => { const el = pol && document.getElementById(`cl-policy-${pol.appt.id}`); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 60);
     } else if (action.kind === 'referrals') addReferrals(c);
   }
@@ -570,6 +573,7 @@ export function ClientsBody({ user, selected, onSelect, onLogAppointment, intent
           </section>
         ))}
 
+        <ClientDetailsCard key={`details-${c.key}`} c={c} onSaved={load} />
         {c.policies.slice().reverse().map(pol => <PolicyCard key={pol.appt.id} pol={pol} c={c} user={user} nameOf={nameOf} onChanged={load} />)}
 
         <AppointmentsCard c={c} user={user} intakeByAppt={intakeByAppt} onBook={() => onLogAppointment(bookingFor(c))}
@@ -702,6 +706,7 @@ export function ClientsBody({ user, selected, onSelect, onLogAppointment, intent
             cta={sc.key === 'soon' ? bookBtn : null}
             empty={sc.key === 'now' ? "You're all caught up: nothing to log and no follow-ups due." : 'No one here right now.'} />
         ))}
+        <DatesCard clients={clients} onOpen={pick} />
         {also.length ? (
           <p className="tr-cl-also">Also on your list: {also.map(([f, label], i) => (
             <Fragment key={f}>{i ? ' · ' : ''}<button type="button" className="tr-link-btn tr-cl-inline" onClick={() => setFilter(f)}>{label}</button></Fragment>

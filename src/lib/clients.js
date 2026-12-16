@@ -10,6 +10,7 @@ import { isPastAppointment, isPolicyIssued, OUTCOME_OPTIONS } from '../data/appo
 import { normName, possibleMatches, prospectNameKey, prospectTotalChecked } from '../data/prospects.js';
 import { addDays, apptClock, apptLocalDate, apptStartMs, fmtDate, parseDate } from './dates.js';
 import { splitPercentOf } from './credit.js';
+import { isPolicyClosed, policySummary, statusLabel } from './policies.js';
 
 // Checked top to bottom; the first that fits is the person's stage.
 //   outcome    their latest appointment is over and has no outcome logged
@@ -97,6 +98,9 @@ function policyOf(a, userId, presenter) {
     appt: a, premium: Number(a.targetPremium) > 0 ? Number(a.targetPremium) : 0,
     split: p > 0, myPercent: mine, partnerId: p ? (presenter ? a.userId : a.splitUserId) : '',
     issued: isPolicyIssued(a), effectiveDate: a.effectiveDate || '', requirementsCompleted: !!a.requirementsCompleted,
+    // Off the books (declined, withdrawn, lapsed, charged back): neither
+    // issued nor waiting on the carrier. status: the carrier's word, if set.
+    closed: isPolicyClosed(a), status: a.policyStatus || '',
     soldOn: a.appointmentDate || '',
   };
 }
@@ -165,7 +169,7 @@ function describe(g, { userId, nameOf, now, notesBy, intakeBy, signups, byId, re
   const nextUp = upcoming[0] || null;
   const policies = appts.filter(a => a.officiallySold).map(a => policyOf(a, userId, presented));
   const issued = policies.filter(x => x.issued);
-  const pending = policies.filter(x => !x.issued);
+  const pending = policies.filter(x => !x.issued && !x.closed);
   const ids = new Set(appts.map(a => a.id));
   const key = normName(name);
   const signup = (signups || []).find(s => (s.appointmentId && ids.has(s.appointmentId))
@@ -226,7 +230,8 @@ function describe(g, { userId, nameOf, now, notesBy, intakeBy, signups, byId, re
     }
   } else if (stage === 'pending') {
     const x = pending[0];
-    next = !x.requirementsCompleted ? 'Requirements open' : !x.effectiveDate ? 'Set the effective date' : `Effective ${dayWord(dateMs(x.effectiveDate), now)}`;
+    next = x.status === 'underwriting' || x.status === 'approved' ? statusLabel(x.status)
+      : !x.requirementsCompleted ? 'Requirements open' : !x.effectiveDate ? 'Set the effective date' : `Effective ${dayWord(dateMs(x.effectiveDate), now)}`;
     sub = `${x.premium ? `${money(x.premium)} · ` : ''}sold ${dayWord(dateMs(x.soldOn), now)}`;
     action = presented ? null : { kind: 'policy', label: !x.requirementsCompleted ? 'Requirements' : 'Policy' };
     rank = 2; order = dateMs(x.soldOn) || 0;
@@ -288,17 +293,18 @@ function describe(g, { userId, nameOf, now, notesBy, intakeBy, signups, byId, re
     }
     if (!a.isFollowUp) add(ms(a.createdAt), 'booked', 'Booked', `For ${whenOf(a, now)}${withWho(a)}`);
     const logged = !!a.followUpCompletedAt;
-    const word = a.officiallySold ? 'sold' : outcomeWord(a) || (logged ? 'logged' : 'outcome not logged');
+    const word = a.officiallySold ? (isPolicyClosed(a) ? `sold · ${statusLabel(a.policyStatus).toLowerCase()}` : 'sold') : outcomeWord(a) || (logged ? 'logged' : 'outcome not logged');
     const pol = a.officiallySold ? policyOf(a, userId, presented) : null;
     const bits = [
       withWho(a).trim(),
       pol && pol.premium ? money(pol.premium) : '',
+      pol ? policySummary(a, money) : '',
       pol && pol.split ? `split ${pol.myPercent}/${100 - pol.myPercent} with ${nameOf(pol.partnerId) || 'your partner'}` : '',
       a.officiallyRecruited ? 'recruited' : '',
       a.followUpScheduled === true ? 'follow-up booked' : '',
       logged && a.outcomeLoggedBy && a.outcomeLoggedBy !== userId ? `logged by ${nameOf(a.outcomeLoggedBy) || first(a.presenter) || 'your presenter'}` : '',
     ].filter(Boolean);
-    const tone = !logged ? 'outcome' : a.officiallySold ? (isPolicyIssued(a) ? 'client' : 'pending') : a.outcome === 'not_interested' ? 'closed' : a.outcome === 'went_well' ? 'followup' : 'booked';
+    const tone = !logged ? 'outcome' : a.officiallySold ? (isPolicyClosed(a) ? 'closed' : isPolicyIssued(a) ? 'client' : 'pending') : a.outcome === 'not_interested' ? 'closed' : a.outcome === 'went_well' ? 'followup' : 'booked';
     add(start, tone, `${kind}: ${word}`, bits.join(' · '), { appt: a, act: logged ? null : presented ? 'logPresented' : 'log' });
     if (pol && pol.issued) add(dateMs(pol.effectiveDate), 'client', 'Policy issued', `${pol.premium ? `${money(pol.premium)} target premium · ` : ''}requirements complete`);
     const c = intakeBy.get(a.id);
@@ -395,8 +401,8 @@ export function pipelineCounts(list, now = Date.now()) {
   const clients = of('client');
   const oldest = outcome.reduce((m, c) => Math.max(m, -daysUntil(apptLocalDate(c.lastPast), now)), 0);
   const due = follow.filter(c => c.dueNow).length, cold = follow.filter(c => c.cold).length;
-  const late = pending.filter(c => c.policies.some(x => !x.issued && -daysUntil(x.soldOn, now) >= 14)).length;
-  const waiting = pending.reduce((t, c) => t + c.policies.filter(x => !x.issued).reduce((s, x) => s + x.premium * (x.myPercent / 100), 0), 0);
+  const late = pending.filter(c => c.policies.some(x => !x.issued && !x.closed && -daysUntil(x.soldOn, now) >= 14)).length;
+  const waiting = pending.reduce((t, c) => t + c.policies.filter(x => !x.issued && !x.closed).reduce((s, x) => s + x.premium * (x.myPercent / 100), 0), 0);
   const month = new Date(now).toLocaleDateString('en-US', { month: 'short' });
   const issuedThisMonth = clients.filter(c => c.policies.some(x => x.issued && x.effectiveDate.slice(0, 7) === fmtDate(new Date(now)).slice(0, 7))).length;
   return {
@@ -425,7 +431,7 @@ export function dueBadge(c, now = Date.now()) {
     return { text: `Due ${c.dueIn <= 6 ? when.replace(/,.*$/, '') : when}`, tone: 'plain' };
   }
   if (c.stage === 'pending') {
-    const x = c.policies.find(y => !y.issued);
+    const x = c.policies.find(y => !y.issued && !y.closed);
     if (x && x.requirementsCompleted && x.effectiveDate) return { text: `Issues ${dayWord(dateMs(x.effectiveDate), now).replace(/^[A-Z][a-z]{2}, /, '')}`, tone: 'green' };
     const d = x ? -daysUntil(x.soldOn, now) : 0;
     return { text: d === 1 ? '1 day' : `${d} days`, tone: d >= 14 ? 'rust' : d >= 7 ? 'amber' : 'plain' };
