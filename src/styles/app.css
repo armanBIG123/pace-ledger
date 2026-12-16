@@ -4357,3 +4357,20 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-book-warn .tr-cl-h { display: flex; align-items: center; gap: 6px; color: var(--rust); }
 .tr-book-list { margin: 6px 0 0; padding-left: 18px; font-size: var(--text-md); }
 @media (max-width: 720px) { .tr-book-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Website recruiting: your Fides website link and the applications. */
+.tr-weblink .tr-invite-title { display: flex; align-items: center; gap: 6px; }
+.tr-weblink-edit { margin-top: 8px; }
+.tr-apps-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.tr-apps-head h3 { display: flex; align-items: center; gap: 6px; }
+.tr-apps-list { list-style: none; margin: 0 0 6px; padding: 0; }
+.tr-apps-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--tr-line, rgba(0,0,0,.08)); }
+.tr-apps-row:first-child { border-top: 0; }
+.tr-apps-main { flex: 1; min-width: 0; }
+.tr-apps-name { padding: 0; }
+.tr-apps-when { margin-left: 8px; font-size: 12.5px; opacity: .7; }
+.tr-apps-facts { font-size: 13px; opacity: .8; margin-top: 2px; }
+.tr-apps-more { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.tr-apps-msg { flex-basis: 100%; margin: 4px 0 0; font-style: italic; }
+.tr-apps-status select { min-width: 130px; }
+.tr-apps-not_a_fit, .tr-apps-joined { opacity: .65; }

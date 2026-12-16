@@ -50,6 +50,8 @@ const SUITES = {
   // The leads migration runs twice: it must be safe to run again.
   leads: { setup: [S('stubs/base.sql'), S('stubs/book-extra.sql'),
     M('supabase/migrations/20261217170000_leads.sql'), M('supabase/migrations/20261217170000_leads.sql')], test: S('leads.sql') },
+  // The website applications migration runs twice: it must be safe to run again.
+  applications: { setup: [S('stubs/base.sql'), M('supabase/migrations/20261218170000_website_applications.sql'), M('supabase/migrations/20261218170000_website_applications.sql')], test: S('applications.sql') },
   // The Quoter migration runs twice: it must be safe to run again.
   quoter: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), M('supabase/migrations/20261210170000_tool_switches.sql'),

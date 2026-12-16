@@ -13,6 +13,8 @@ import { ComposeEmail } from '../../components/email.jsx';
 import { MoreMenu, SkeletonTable, TitleInfo } from '../../components/ui.jsx';
 import { idsKey, useLive } from '../../data/live.js';
 import { NoMatches, PeopleToolbar, personMatches, usePeopleSearch } from '../../components/peopleList.jsx';
+import { WebsiteApplications, WebsiteLink } from '../../components/websiteRecruiting.jsx';
+import { usesFidesWebsite } from '../../lib/applications.js';
 
 const first = name => (name || '').trim().split(/\s+/)[0] || 'there';
 const fmtLong = d => (d ? new Date(`${String(d).slice(0, 10)}T00:00:00`).toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) : '');
@@ -49,7 +51,9 @@ export function RecruitsSubView({ user, members, loadingMembers, emptyMessage })
   }
 
   if (loadingMembers || data === null) return <SkeletonTable rows={6} cols={4} />;
-  if (members.length === 0) return <div className="tr-card"><p className="tr-empty">{emptyMessage}</p></div>;
+  // The Fides website: your link and the applications that came in.
+  const web = <>{usesFidesWebsite(user) && <WebsiteLink user={user} />}<WebsiteApplications user={user} members={members} /></>;
+  if (members.length === 0) return <>{web}<div className="tr-card"><p className="tr-empty">{emptyMessage}</p></div></>;
 
   const { rows, counts } = data.board;
   const nameOf = id => (data.byId.get(id) || {}).display_name || '';
@@ -139,6 +143,7 @@ export function RecruitsSubView({ user, members, loadingMembers, emptyMessage })
       </div>
       {data.missingSetup && <div className="tr-error" style={{ marginBottom: 12 }}>Sign-up links and contracting steps show here once the database update (migration-recruits-field-training.sql) has been run.</div>}
       {notice && <div className={notice.kind === 'ok' ? 'tr-flash' : 'tr-error'} style={{ marginBottom: 12 }}>{notice.text}</div>}
+      {web}
 
       <div className="tr-rec-stages" role="group" aria-label="Show">
         <button type="button" className={`tr-rec-stage tr-rec-stage-flag ${filter === 'flagged' ? 'tr-rec-stage-on' : ''}`} aria-pressed={filter === 'flagged'} onClick={() => setFilter(filter === 'flagged' ? 'all' : 'flagged')}>
