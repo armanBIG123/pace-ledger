@@ -53,4 +53,9 @@ ok(vr[0].vendor === 'A' && vr.some(r => r.vendor === 'No vendor'), 'most spent f
 const ar = agentReport([{ ownerId: 'a', status: 'new' }, { ownerId: 'a', status: 'sold' }, { ownerId: '', status: 'new' }]);
 ok(ar.find(r => r.ownerId === 'a').untouched === 1 && ar.find(r => r.ownerId === 'a').sold === 1, 'per agent');
 
+// What only the office sees never ends up in a lead's details.
+const hid = rowsToLeads([['First', 'Phone', 'Coverage', 'Lead Cost', 'Vendor', 'Source', 'Notes'], ['Ann', '5125550199', '10000', '$28', 'SwitchCX', 'TV', 'From SwitchCX campaign 7']],
+  guessColumns(['First', 'Phone', 'Coverage', 'Lead Cost', 'Vendor', 'Source', 'Notes']), { hide: ['SwitchCX'] }).leads[0];
+ok(/Coverage: 10000/.test(hid.extra) && !/Cost|28|Vendor|Source|SwitchCX/i.test(hid.extra), 'price, vendor and source columns, and the vendor\'s name, are dropped: ' + JSON.stringify(hid.extra));
+
 if (f) { console.log(`${f} FAILED`); process.exit(1); }

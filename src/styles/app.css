@@ -4315,6 +4315,11 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-leads { display: flex; flex-direction: column; gap: 12px; }
 .tr-leads-head { align-items: center; gap: 12px; }
 .tr-leads-head .tr-h2 { margin: 0; }
+.tr-leads-head-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.tr-leads-states { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.tr-leads-states .tr-cl-pill { min-width: 44px; justify-content: center; }
+.tr-lead-office-note { margin: 6px 0 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--paper-dim); color: var(--slate); font-size: var(--text-sm); }
+.tr-leads-give input[type=text] { flex: 1 1 220px; min-width: 0; }
 .tr-leads-filters { margin: 0; }
 .tr-leads-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .tr-lead { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; }

@@ -115,9 +115,16 @@ export function fmtPhone(v) {
 }
 const clip = (v, n) => String(v || '').trim().slice(0, n);
 
+// Columns that say who sold a lead or what it cost: never kept with a lead,
+// since agents see a lead's other columns ("More details").
+export const OFFICE_ONLY_COLUMN = /price|cost|paid|pay\b|spend|charge|bill|invoice|vendor|supplier|seller|wholesale|source|provider|publisher|affiliate|buyer|campaign|lead ?id|order ?id/i;
+
 // Rows → leads ready to save, with what was skipped and why. known: phone
 // digits already in your leads (duplicates are skipped). today: 'YYYY-MM-DD'.
-export function rowsToLeads(rows, map, { known = new Set(), today = '' } = {}) {
+// hide: words (the vendor's name) that mean a column's value isn't kept.
+export function rowsToLeads(rows, map, { known = new Set(), today = '', hide = [] } = {}) {
+  const hidden = hide.map(w => String(w || '').trim().toLowerCase()).filter(w => w.length >= 3);
+  const keep = (h, v) => !OFFICE_ONLY_COLUMN.test(String(h || '')) && !hidden.some(w => String(v).toLowerCase().includes(w));
   const [header, ...body] = rows;
   const used = new Set(Object.values(map));
   const leads = [], skipped = { noName: 0, duplicate: 0, tooMany: 0 };
@@ -135,7 +142,7 @@ export function rowsToLeads(rows, map, { known = new Set(), today = '' } = {}) {
     if (leads.length >= MAX_UPLOAD) { skipped.tooMany++; return; }
     if (digits) seen.add(digits);
     const age = Number(get('age'));
-    const extra = (header || []).map((h, i) => (used.has(i) || !String(r[i] ?? '').trim() ? '' : `${String(h).trim() || `Column ${i + 1}`}: ${String(r[i]).trim()}`)).filter(Boolean).join('\n');
+    const extra = (header || []).map((h, i) => (used.has(i) || !String(r[i] ?? '').trim() || !keep(h, r[i]) ? '' : `${String(h).trim() || `Column ${i + 1}`}: ${String(r[i]).trim()}`)).filter(Boolean).join('\n');
     leads.push({
       firstName: clip(first, 80), lastName: clip(last, 80),
       phone: digits ? fmtPhone(digits) : clip(get('phone'), 40), email: clip(get('email'), 200).toLowerCase(),

@@ -13,6 +13,7 @@ import { OpenRequirementsBody } from './appointments/SubmittedPremium.jsx';
 import { FollowUpBody } from './FollowUp.jsx';
 import { ClientsBody } from './Clients.jsx';
 import { LeadsBody } from './Leads.jsx';
+import { leadsOn } from '../data/leads.js';
 
 // Which Follow Up lists each older list offers (the first is where it opens).
 export const OUTCOME_VIEWS = ['nolog', 'presented', 'reschedule', 'not_completed', 'completed', 'all'];
@@ -48,7 +49,7 @@ function WonStage({ user }) {
 // elsewhere (search, + New, Today) for the screen behind a list. client is
 // { key, name } or null.
 export function PipelineBody({ user, stage, onStage, client, onClient, intentFor, clearIntent, prefillData, onPrefillConsumed, cameFrom, onReturn, onLogAppointment }) {
-  if (stage === 'clients' || !LIST_TITLES[stage]) {
+  if (stage === 'clients' || !LIST_TITLES[stage] || (stage === 'leads' && !leadsOn(user))) {
     return (
       <ClientsBody user={user} selected={client ? client.key : null} onSelect={(key, name) => { onClient(key ? { key, name } : null); window.scrollTo(0, 0); }}
         onLogAppointment={onLogAppointment} intent={intentFor('clients')} onIntentConsumed={clearIntent} onOpenList={onStage} />

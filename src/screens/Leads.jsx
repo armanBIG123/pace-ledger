@@ -1,11 +1,13 @@
-// Clients → Leads: purchased leads. Upload a vendor's spreadsheet, hand the
-// leads out to your team, and work your own with one tap per call. Sold
-// and Appointment set put the person on your Clients list. Vendors shows
-// what each vendor's leads cost and brought in. Helpers: lib/leads.js.
+// Clients → Leads: purchased leads, where a solar system has leads on
+// (Fides). Agents work their own with one tap per call and order more (no
+// prices). Leaders hand leads out to their team. The office (Super
+// Managers, super admins) uploads a vendor's spreadsheet, fills orders, and
+// is the only one who sees the vendor and cost (Vendors). Sold and
+// Appointment set put the person on your Clients list. Helpers: lib/leads.js.
 import { useMemo, useRef, useState } from 'react';
-import { PhoneCall, Upload, Users } from 'lucide-react';
+import { PhoneCall, ShoppingCart, Upload, Users } from 'lucide-react';
 import { changed, useLive } from '../data/live.js';
-import { assignLeads, fetchLeads, insertLeads, updateLead } from '../data/leads.js';
+import { assignLeads, fetchBatches, fetchLeads, fetchOrders, insertLeads, isLeadsOffice, leadsSystemFor, placeOrder, updateLead, updateOrder } from '../data/leads.js';
 import { fetchTeamMembers, seesTeam } from '../data/team.js';
 import { fetchSoldPolicies } from '../data/appointments.js';
 import { insertProspect, prospectToAppointmentPrefill, updateClientDetails, updateProspectOutcome } from '../data/prospects.js';
@@ -21,12 +23,15 @@ const ago = n => (n === 0 ? 'today' : n === 1 ? '1 day old' : `${n} days old`);
 const whenShort = iso => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 async function loadAll(user) {
-  const [res, team, policies] = await Promise.all([
-    fetchLeads(), seesTeam(user) ? fetchTeamMembers(user).catch(() => []) : Promise.resolve([]), fetchSoldPolicies().catch(() => []),
+  const office = isLeadsOffice(user);
+  const [res, team, policies, batches, orders] = await Promise.all([
+    fetchLeads(), seesTeam(user) ? fetchTeamMembers(user).catch(() => []) : Promise.resolve([]), office ? fetchSoldPolicies().catch(() => []) : Promise.resolve([]),
+    office ? fetchBatches() : Promise.resolve({}), fetchOrders(),
   ]);
   // Your team, without you (Super Managers' and super admins' lists have you in them).
-  return { ...res, team: (team || []).filter(p => p.id !== user.id), policies };
+  return { ...res, team: (team || []).filter(p => p.id !== user.id), policies, batches, orders };
 }
+const NO_BATCHES = {};
 
 // onLogAppointment(prefill): the appointment form. onOpenClient(key, name):
 // their profile on Clients.
@@ -37,8 +42,13 @@ export function LeadsBody({ user, onLogAppointment, onOpenClient }) {
   const team = (data && data.team) || NONE;
   const [view, setView] = useState('mine');
   const [uploading, setUploading] = useState(false);
+  const [ordering, setOrdering] = useState(false);
   const [flash, setFlash] = useState(null);
-  const runsLeads = seesTeam(user) || leads.some(l => l.uploadedBy === user.id && l.ownerId !== user.id);
+  const office = isLeadsOffice(user);
+  const handsOut = office || seesTeam(user);
+  const batches = (data && data.batches) || NO_BATCHES;
+  const orders = (data && data.orders) || NONE;
+  const openOrders = orders.filter(o => o.status === 'open' && (office ? true : o.userId === user.id)).length;
 
   if (!data) return <SkeletonCards count={3} />;
   if (data.ok === false && data.missing) return <div className="tr-card"><p className="tr-empty">Leads need the latest database update. Ask Claude to check the migrations ran.</p></div>;
@@ -49,25 +59,28 @@ export function LeadsBody({ user, onLogAppointment, onOpenClient }) {
     <div className="tr-leads">
       <div className="tr-row-head tr-leads-head">
         <h1 className="tr-h2">Leads</h1>
-        <button type="button" className="tr-btn tr-btn-brass" onClick={() => setUploading(true)}><Upload size={15} aria-hidden="true" /> Upload leads</button>
-      </div>
-      {runsLeads ? (
-        <div className="tr-seg tr-seg-view" role="group" aria-label="Show">
-          <button type="button" className={view === 'mine' ? 'tr-seg-on' : ''} aria-pressed={view === 'mine'} onClick={() => setView('mine')}>My leads</button>
-          <button type="button" className={view === 'team' ? 'tr-seg-on' : ''} aria-pressed={view === 'team'} onClick={() => setView('team')}>Hand out</button>
-          <button type="button" className={view === 'vendors' ? 'tr-seg-on' : ''} aria-pressed={view === 'vendors'} onClick={() => setView('vendors')}>Vendors</button>
+        <div className="tr-leads-head-acts">
+          <button type="button" className={`tr-btn ${office ? 'tr-btn-ghost' : 'tr-btn-brass'}`} onClick={() => setOrdering(true)}><ShoppingCart size={15} aria-hidden="true" /> Order leads</button>
+          {office ? <button type="button" className="tr-btn tr-btn-brass" onClick={() => setUploading(true)}><Upload size={15} aria-hidden="true" /> Upload leads</button> : null}
         </div>
-      ) : null}
+      </div>
+      <div className="tr-seg tr-seg-view" role="group" aria-label="Show">
+        {[['mine', 'My leads'], handsOut ? ['team', 'Hand out'] : null, ['orders', `${office ? 'Orders' : 'My orders'}${openOrders ? ` (${openOrders})` : ''}`], office ? ['vendors', 'Vendors'] : null].filter(Boolean).map(([k, label]) => (
+          <button key={k} type="button" className={view === k ? 'tr-seg-on' : ''} aria-pressed={view === k} onClick={() => setView(k)}>{label}</button>
+        ))}
+      </div>
       {flash ? (
         <div className="tr-flash" role="status">
           {flash.text}
           {flash.open ? <> <button type="button" className="tr-link-btn tr-cl-inline" onClick={() => onOpenClient(flash.open.key, flash.open.name)}>Open {flash.open.name}</button></> : null}
         </div>
       ) : null}
-      {view === 'mine' || !runsLeads ? <MyLeads user={user} leads={mine} onDone={done} onLogAppointment={onLogAppointment} />
-        : view === 'team' ? <HandOut user={user} leads={leads.filter(l => l.uploadedBy === user.id || l.ownerId !== user.id)} team={team} onDone={done} />
-        : <Vendors leads={leads} policies={data.policies || NONE} />}
-      {uploading ? <UploadLeads user={user} team={team} existing={leads} onClose={() => setUploading(false)} onSaved={msg => { setUploading(false); done(msg); }} /> : null}
+      {view === 'team' && handsOut ? <HandOut user={user} leads={leads} team={team} batches={batches} onDone={done} />
+        : view === 'orders' ? <Orders user={user} orders={orders} office={office} team={team} onDone={done} />
+        : view === 'vendors' && office ? <Vendors leads={leads.map(l => ({ ...l, vendor: (batches[l.batchId] || {}).vendor || '', cost: (batches[l.batchId] || {}).cost ?? null }))} policies={data.policies || NONE} />
+        : <MyLeads user={user} leads={mine} onDone={done} onLogAppointment={onLogAppointment} />}
+      {uploading && office ? <UploadLeads user={user} team={team} existing={leads} batches={batches} onClose={() => setUploading(false)} onSaved={msg => { setUploading(false); done(msg); }} /> : null}
+      {ordering ? <OrderLeads user={user} onClose={() => setOrdering(false)} onSaved={msg => { setOrdering(false); setView('orders'); done(msg); }} /> : null}
     </div>
   );
 }
@@ -84,7 +97,7 @@ function MyLeads({ user, leads, onDone, onLogAppointment }) {
   // Put them on your Clients list (once), with what the lead says about them.
   async function toClient(l) {
     if (l.prospectId) return l.prospectId;
-    const form = { firstName: l.firstName, lastName: l.lastName || '-', age: l.age || '', relationshipStrength: 0, notes: [l.vendor && `Lead from ${l.vendor}`, leadTypeLabel(l.leadType)].filter(Boolean).join(' · '),
+    const form = { firstName: l.firstName, lastName: l.lastName || '-', age: l.age || '', relationshipStrength: 0, notes: ['Purchased lead', leadTypeLabel(l.leadType)].filter(Boolean).join(' · '),
       source: 'Purchased lead', email: l.email, phone: l.phone };
     ALL_CHARACTERISTICS.forEach(c => { form[c.key] = false; });
     const res = await insertProspect(user.id, form);
@@ -120,7 +133,7 @@ function MyLeads({ user, leads, onDone, onLogAppointment }) {
   }
 
   if (!leads.length) {
-    return <div className="tr-card"><p className="tr-empty">No leads yet. When your leader hands you leads, or you upload your own, they show here, freshest first.</p></div>;
+    return <div className="tr-card"><p className="tr-empty">No leads yet. Tap Order leads to ask the office for some. When leads are handed to you, they show here, freshest first.</p></div>;
   }
   return (
     <>
@@ -142,7 +155,7 @@ function MyLeads({ user, leads, onDone, onLogAppointment }) {
                 <div className="tr-lead-top">
                   <div className="tr-lead-who">
                     <strong>{l.firstName} {l.lastName}</strong>
-                    <span className="tr-cl-muted">{[l.age ? `${l.age}` : '', [l.city, l.state].filter(Boolean).join(', '), leadTypeLabel(l.leadType), l.vendor].filter(Boolean).join(' · ')}</span>
+                    <span className="tr-cl-muted">{[l.age ? `${l.age}` : '', [l.city, l.state].filter(Boolean).join(', '), leadTypeLabel(l.leadType)].filter(Boolean).join(' · ')}</span>
                   </div>
                   <span className={`tr-lead-age ${age <= 2 ? 'tr-lead-fresh' : age >= 14 ? 'tr-lead-old' : ''}`}>{ago(age)}</span>
                 </div>
@@ -152,7 +165,7 @@ function MyLeads({ user, leads, onDone, onLogAppointment }) {
                   {l.attempts ? <span className="tr-cl-muted">{l.attempts} call{l.attempts === 1 ? '' : 's'}</span> : null}
                   {dial ? <a className="tr-btn tr-btn-ghost tr-btn-sm" href={`tel:${dial}`}><PhoneCall size={13} aria-hidden="true" /> {l.phone}</a> : <span className="tr-cl-muted">No phone</span>}
                 </div>
-                {l.extra ? <details className="tr-lead-extra"><summary>More from the vendor</summary><pre>{l.extra}</pre></details> : null}
+                {l.extra ? <details className="tr-lead-extra"><summary>More details</summary><pre>{l.extra}</pre></details> : null}
                 {LEAD_FILTERS.find(x => x.key === 'closed').has(l) || l.status === 'sold' ? null : (
                   <div className="tr-lead-acts" role="group" aria-label={`How the call with ${l.firstName} went`}>
                     {LEAD_RESULTS.map(r => (
@@ -191,7 +204,7 @@ function CallbackModal({ lead, onClose, onSave }) {
 }
 
 // ---- Hand out: give leads to your team ------------------------------------
-function HandOut({ user, leads, team, onDone }) {
+function HandOut({ user, leads, team, batches, onDone }) {
   const [picked, setPicked] = useState(() => new Set());
   const [to, setTo] = useState('');
   const [busy, setBusy] = useState(false);
@@ -251,7 +264,7 @@ function HandOut({ user, leads, team, onDone }) {
               <li key={l.id}>
                 <label className="tr-checkbox-field">
                   <input type="checkbox" checked={picked.has(l.id)} onChange={() => toggle(l.id)} />
-                  <span><strong>{l.firstName} {l.lastName}</strong> <span className="tr-cl-muted">{[l.state, leadTypeLabel(l.leadType), l.vendor, ago(leadAgeDays(l)), l.ownerId ? nameOf(l.ownerId) : 'not handed out', LEAD_STATUS_LABEL[l.status]].filter(Boolean).join(' · ')}</span></span>
+                  <span><strong>{l.firstName} {l.lastName}</strong> <span className="tr-cl-muted">{[l.state, leadTypeLabel(l.leadType), (batches[l.batchId] || {}).vendor, ago(leadAgeDays(l)), l.ownerId ? nameOf(l.ownerId) : 'not handed out', LEAD_STATUS_LABEL[l.status]].filter(Boolean).join(' · ')}</span></span>
                 </label>
               </li>
             ))}
@@ -287,7 +300,7 @@ function Vendors({ leads, policies }) {
 }
 
 // ---- Upload a vendor's spreadsheet ------------------------------------------
-function UploadLeads({ user, team, existing, onClose, onSaved }) {
+function UploadLeads({ user, team: allTeam, existing, batches, onClose, onSaved }) {
   const fileRef = useRef(null);
   const [rows, setRows] = useState(null);
   const [fileName, setFileName] = useState('');
@@ -295,13 +308,17 @@ function UploadLeads({ user, team, existing, onClose, onSaved }) {
   const [vendor, setVendor] = useState('');
   const [leadType, setLeadType] = useState('final_expense');
   const [cost, setCost] = useState('');
-  const [give, setGive] = useState('me'); // me | none | split | <person id>
+  // The solar system these go into (Fides), and who in it can get them.
+  const systemId = leadsSystemFor(user);
+  const meToo = user.solarSystemId === systemId;
+  const team = useMemo(() => allTeam.filter(p => p.solar_system_id === systemId), [allTeam, systemId]);
+  const [give, setGive] = useState(meToo ? 'me' : 'none'); // me | none | split | <person id>
   const [split, setSplit] = useState(() => new Set());
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const known = useMemo(() => new Set(existing.map(l => phoneDigits(l.phone)).filter(Boolean)), [existing]);
-  const parsed = rows ? rowsToLeads(rows, map, { known, today: todayStr() }) : null;
-  const vendors = [...new Set(existing.map(l => l.vendor).filter(Boolean))];
+  const parsed = rows ? rowsToLeads(rows, map, { known, today: todayStr(), hide: [vendor] }) : null;
+  const vendors = [...new Set(Object.values(batches).map(b => b.vendor).filter(Boolean))];
 
   async function pickFile(e) {
     const f = e.target.files && e.target.files[0];
@@ -319,7 +336,7 @@ function UploadLeads({ user, team, existing, onClose, onSaved }) {
     const owners = give === 'me' ? [user.id] : give === 'none' ? [] : give === 'split' ? [...split] : [give];
     if (give === 'split' && !owners.length) { setErr('Pick who to split them between.'); return; }
     setBusy(true);
-    const res = await insertLeads(user.id, dealOut(parsed.leads, owners), { vendor: vendor.trim(), leadType, cost, batchName: fileName });
+    const res = await insertLeads(user.id, systemId, dealOut(parsed.leads, owners), { vendor: vendor.trim(), leadType, cost, batchName: fileName });
     setBusy(false);
     if (!res.ok) { setErr(res.saved ? `Saved ${res.saved}, then: ${res.error}` : res.error); return; }
     onSaved({ text: `Uploaded ${res.saved} lead${res.saved === 1 ? '' : 's'}${owners.length > 1 ? `, split between ${owners.length} people` : ''}.` });
@@ -328,7 +345,7 @@ function UploadLeads({ user, team, existing, onClose, onSaved }) {
   return (
     <Modal onClose={onClose} labelledBy="lead-up-h" className="tr-leads-upload">
       <h3 className="tr-h3" id="lead-up-h">Upload leads</h3>
-      <p className="tr-cl-muted">Use the spreadsheet from your lead vendor, saved as CSV. Each row is one lead. Names and phone numbers already in your leads are skipped.</p>
+      <p className="tr-cl-muted">Use the spreadsheet from your lead vendor, saved as CSV. Each row is one lead. Names and phone numbers already in your leads are skipped. Only the office sees the vendor and cost; columns about price or where a lead came from aren't kept with it.</p>
       <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={pickFile} aria-label="Spreadsheet (CSV)" />
       {rows ? (
         <>
@@ -354,16 +371,16 @@ function UploadLeads({ user, team, existing, onClose, onSaved }) {
             <label className="tr-field"><span>Cost per lead</span><input type="text" inputMode="decimal" value={cost} onChange={e => setCost(e.target.value.replace(/[$,\s]/g, ''))} placeholder="e.g. 28" /></label>
             <label className="tr-field"><span>Give them to</span>
               <select value={give} onChange={e => setGive(e.target.value)}>
-                <option value="me">Me</option>
+                {meToo ? <option value="me">Me</option> : null}
                 {team.length ? <option value="split">Split evenly between…</option> : null}
                 {team.map(p => <option key={p.id} value={p.id}>{p.display_name}</option>)}
-                {team.length ? <option value="none">Nobody yet (hand out later)</option> : null}
+                <option value="none">Nobody yet (hand out later)</option>
               </select>
             </label>
           </div>
           {give === 'split' ? (
             <div className="tr-leads-split" role="group" aria-label="Split between">
-              {[{ id: user.id, display_name: 'Me' }, ...team].map(p => (
+              {[...(meToo ? [{ id: user.id, display_name: 'Me' }] : []), ...team].map(p => (
                 <label key={p.id} className="tr-checkbox-field">
                   <input type="checkbox" checked={split.has(p.id)} onChange={() => setSplit(s => { const n = new Set(s); if (n.has(p.id)) n.delete(p.id); else n.add(p.id); return n; })} />
                   <span>{p.display_name}</span>
@@ -389,5 +406,110 @@ function UploadLeads({ user, team, existing, onClose, onSaved }) {
         <button type="button" className="tr-btn tr-btn-brass" onClick={save} disabled={busy || !parsed || !parsed.leads.length}>{busy ? 'Saving…' : `Save ${parsed ? parsed.leads.length : ''} leads`}</button>
       </div>
     </Modal>
+  );
+}
+
+// ---- Orders: agents ask the office for leads (no prices) -------------------
+const STATES = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY'];
+const ORDER_STATUS = { open: 'Waiting on the office', filled: 'Filled', cancelled: 'Cancelled' };
+const dayShort = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+function OrderLeads({ user, onClose, onSaved }) {
+  const [leadType, setLeadType] = useState('final_expense');
+  const [states, setStates] = useState(() => new Set());
+  const [quantity, setQuantity] = useState('25');
+  const [note, setNote] = useState('');
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const toggle = st => setStates(s => { const n = new Set(s); if (n.has(st)) n.delete(st); else n.add(st); return n; });
+  async function send() {
+    const q = Number(quantity);
+    if (!(Number.isInteger(q) && q >= 1 && q <= 1000)) { setErr('How many: a whole number from 1 to 1,000.'); return; }
+    if (!states.size) { setErr('Pick at least one state you’re licensed in.'); return; }
+    setBusy(true);
+    const res = await placeOrder(user.id, { leadType, states: [...states], quantity: q, note });
+    setBusy(false);
+    if (!res.ok) { setErr(res.error); return; }
+    onSaved({ text: `Order sent: ${q} ${leadTypeLabel(leadType).toLowerCase()} lead${q === 1 ? '' : 's'}. The office will let you know here.` });
+  }
+  return (
+    <Modal onClose={onClose} labelledBy="lead-order-h" className="tr-leads-upload">
+      <h3 className="tr-h3" id="lead-order-h">Order leads</h3>
+      <p className="tr-cl-muted">Tell the office what you need. Your leader walks you through how the lead program works and what it costs; there’s nothing to pay here.</p>
+      <div className="tr-form-grid">
+        <label className="tr-field"><span>Lead type</span>
+          <select value={leadType} onChange={e => setLeadType(e.target.value)}>{LEAD_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}</option>)}</select>
+        </label>
+        <label className="tr-field"><span>How many</span><input type="text" inputMode="numeric" value={quantity} onChange={e => setQuantity(e.target.value.replace(/\D/g, '').slice(0, 4))} /></label>
+      </div>
+      <h4 className="tr-h4">States (only ones you’re licensed in)</h4>
+      <div className="tr-leads-states" role="group" aria-label="States">
+        {STATES.map(st => (
+          <button key={st} type="button" className={`tr-cl-pill ${states.has(st) ? 'tr-cl-pill-on' : ''}`} aria-pressed={states.has(st)} onClick={() => toggle(st)}>{st}</button>
+        ))}
+      </div>
+      <label className="tr-field"><span>Note for the office (optional)</span>
+        <textarea rows={2} maxLength={500} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Weekday leads, ages 50 to 80" />
+      </label>
+      {err ? <div className="tr-error" role="alert">{err}</div> : null}
+      <div className="tr-form-actions">
+        <button type="button" className="tr-btn tr-btn-ghost" onClick={onClose} disabled={busy}>Cancel</button>
+        <button type="button" className="tr-btn tr-btn-brass" onClick={send} disabled={busy}>{busy ? 'Sending…' : 'Send order'}</button>
+      </div>
+    </Modal>
+  );
+}
+
+// The agent's own orders; for the office, every order in its solar system,
+// open ones first, with Filled / Cancel and a note the agent sees.
+function Orders({ user, orders, office, team, onDone }) {
+  const [show, setShow] = useState('open');
+  const [notes, setNotes] = useState({});
+  const [busy, setBusy] = useState('');
+  const nameOf = id => (id === user.id ? 'You' : (team.find(p => p.id === id) || {}).display_name || 'An agent');
+  const list = orders.filter(o => (office ? true : o.userId === user.id)).filter(o => (show === 'open' ? o.status === 'open' : true));
+  async function set(o, status) {
+    setBusy(o.id);
+    const res = await updateOrder(o.id, office ? { status, officeNote: notes[o.id] ?? o.officeNote } : { status });
+    setBusy('');
+    onDone({ text: res.ok ? (status === 'filled' ? `Marked ${nameOf(o.userId)}’s order filled.` : 'Order cancelled.') : res.error });
+  }
+  return (
+    <>
+      <div className="tr-cl-subbar">
+        {[['open', 'Open'], ['all', 'All']].map(([k, label]) => (
+          <button key={k} type="button" className={`tr-cl-pill ${show === k ? 'tr-cl-pill-on' : ''}`} aria-pressed={show === k} onClick={() => setShow(k)}>{label}</button>
+        ))}
+      </div>
+      {list.length ? (
+        <ul className="tr-leads-list">
+          {list.map(o => (
+            <li key={o.id} className="tr-card tr-lead">
+              <div className="tr-lead-top">
+                <div className="tr-lead-who">
+                  <strong>{o.quantity} {leadTypeLabel(o.leadType).toLowerCase()} lead{o.quantity === 1 ? '' : 's'}</strong>
+                  <span className="tr-cl-muted">{[office ? nameOf(o.userId) : '', o.states.join(', '), `asked ${dayShort(o.createdAt)}`].filter(Boolean).join(' · ')}</span>
+                </div>
+                <span className={`tr-status tr-status-${o.status === 'filled' ? 'green' : o.status === 'open' ? 'amber' : 'none'}`}>{ORDER_STATUS[o.status]}</span>
+              </div>
+              {o.note ? <p className="tr-cl-muted">“{o.note}”</p> : null}
+              {o.officeNote && !(office && o.status === 'open') ? <p className="tr-lead-office-note">Office: {o.officeNote}</p> : null}
+              {o.status === 'open' ? (
+                office ? (
+                  <div className="tr-leads-give">
+                    <input type="text" maxLength={500} aria-label="Note for the agent" placeholder="Note for the agent (optional)" value={notes[o.id] ?? o.officeNote} onChange={e => setNotes(n => ({ ...n, [o.id]: e.target.value }))} />
+                    <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === o.id} onClick={() => set(o, 'filled')}>Mark filled</button>
+                    <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" disabled={busy === o.id} onClick={() => set(o, 'cancelled')}>Cancel</button>
+                  </div>
+                ) : o.userId === user.id ? (
+                  <div className="tr-lead-acts"><button type="button" className="tr-pill-btn" disabled={busy === o.id} onClick={() => set(o, 'cancelled')}>Cancel order</button></div>
+                ) : null
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : <div className="tr-card"><p className="tr-empty">{show === 'open' ? (office ? 'No open orders.' : 'No open orders. Tap Order leads to ask for some.') : 'No orders yet.'}</p></div>}
+      {office ? <p className="tr-cl-muted">To fill an order: Upload leads and give them to the agent, then Mark filled. The agent sees your note.</p> : null}
+    </>
   );
 }
