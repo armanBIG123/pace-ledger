@@ -27,7 +27,7 @@ export const ALL_CHARACTERISTICS = [...SALE_CHARACTERISTICS, ...RECRUIT_CHARACTE
 
 export const LEANING_LABELS = { none: 'Not yet scored', sale: 'Sale potential', recruit: 'Recruit potential', both: 'Both' };
 
-export const PROSPECT_SOURCES = ['Referral', 'Cold outreach', 'Event', 'Social media', 'Other'];
+export const PROSPECT_SOURCES = ['Referral', 'Cold outreach', 'Event', 'Social media', 'Purchased lead', 'Other'];
 
 export function prospectSaleScore(p) { return SALE_CHARACTERISTICS.filter(c => p[c.key]).length; }
 

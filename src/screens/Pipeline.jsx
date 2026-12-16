@@ -12,6 +12,7 @@ import { MyAppointmentsBody } from './Appointments.jsx';
 import { OpenRequirementsBody } from './appointments/SubmittedPremium.jsx';
 import { FollowUpBody } from './FollowUp.jsx';
 import { ClientsBody } from './Clients.jsx';
+import { LeadsBody } from './Leads.jsx';
 
 // Which Follow Up lists each older list offers (the first is where it opens).
 export const OUTCOME_VIEWS = ['nolog', 'presented', 'reschedule', 'not_completed', 'completed', 'all'];
@@ -20,7 +21,7 @@ export const FOLLOWUP_VIEWS = ['needs', 'nointake', 'sent', 'received', 'recruit
 // title, except submitted and issued premium.
 const LIST_TITLES = {
   names: 'Prospecting tools', booked: 'Appointments', outcome: 'Outcomes and reschedules',
-  followup: 'Intake forms and recruit links', won: 'Submitted and issued premium',
+  followup: 'Intake forms and recruit links', won: 'Submitted and issued premium', leads: 'Leads',
 };
 
 function WonStage({ user }) {
@@ -67,6 +68,8 @@ export function PipelineBody({ user, stage, onStage, client, onClient, intentFor
     body = <FollowUpBody user={user} views={OUTCOME_VIEWS} initialIntent={intentFor('followup')} onIntentConsumed={clearIntent} onScheduleNext={onLogAppointment} />;
   } else if (stage === 'followup') {
     body = <FollowUpBody user={user} views={FOLLOWUP_VIEWS} initialIntent={intentFor('followup')} onIntentConsumed={clearIntent} onScheduleNext={onLogAppointment} />;
+  } else if (stage === 'leads') {
+    body = <LeadsBody user={user} onLogAppointment={onLogAppointment} onOpenClient={(key, name) => { onClient({ key, name }); onStage('clients'); }} />;
   } else {
     body = <WonStage user={user} />;
   }
