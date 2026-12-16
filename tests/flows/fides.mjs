@@ -58,7 +58,7 @@ const base = () => ({
     starts_at: '2026-12-10T15:00:00Z', ends_at: '2099-01-01T00:00:00Z', ended_at: null, must_confirm: false }],
 });
 // The desk's functions, worked out from the mock database the way the
-// migrations do (20261214170000_contracting_desk.sql, 20261215170000_desk_agent_details.sql).
+// migrations do (20261214170000_contracting_desk.sql, 20261215180000_desk_agent_details.sql).
 const SETUP = `window.__PL_SETUP = function (PL) {
   const me = () => PL.db.profiles.find(p => p.id === PL.user.id);
   const sysOf = id => PL.db.solar_systems.find(s => s.id === id);

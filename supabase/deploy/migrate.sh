@@ -6,6 +6,7 @@ set -euo pipefail
 shopt -s nullglob
 files=(supabase/migrations/*.sql)
 if [ ${#files[@]} -eq 0 ]; then echo "No migrations yet: nothing to run."; exit 0; fi
+bash scripts/check-migrations.sh
 
 # The baseline is the live database's layout copied into GitHub: it's
 # already true on the live project, so it's recorded as run, never run.

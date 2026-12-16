@@ -42,7 +42,7 @@ export async function updateDeskAgent(userId, changes) {
   return error ? fail(error) : { ok: true, row: data };
 }
 // One carrier's commission %, contract level and office-only status for an
-// agent (20261215170000_desk_agent_details.sql). terms: any of { pct, level,
+// agent (20261215180000_desk_agent_details.sql). terms: any of { pct, level,
 // office_status }; "" clears.
 export async function setDeskTerms(userId, carrier, terms) {
   const { data, error } = await supabase.rpc('pl_desk_terms', { p_user: userId, p_carrier: carrier, p_terms: terms });
