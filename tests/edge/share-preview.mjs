@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import worker, { SITES, withHead } from '../../worker/index.js';
+import worker, { SITES, withHead, INFO_PAGE } from '../../worker/index.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const INDEX = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -92,11 +92,14 @@ const meta = (html, prop) => (html.match(new RegExp(`<meta (?:property|name)="${
   ok(hosts.length > 0 && hosts.every(h => SITES[h]), 'every address in brand.js SITE_HOSTS has a share preview');
 }
 
-// wrangler.jsonc sends only the page through the Worker
+// wrangler.jsonc sends only the page and the info pages through the Worker
 {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'wrangler.jsonc'), 'utf8').replace(/^\s*\/\/.*$/gm, ''));
   ok(cfg.main === 'worker/index.js' && cfg.assets.binding === 'ASSETS', 'wrangler: Worker and assets binding');
-  ok(JSON.stringify(cfg.assets.run_worker_first) === JSON.stringify(['/', '/index.html']), 'wrangler: only the page runs the Worker');
+  const first = cfg.assets.run_worker_first;
+  ok(first[0] === '/' && first[1] === '/index.html', 'wrangler: the page runs the Worker');
+  ok(first.slice(2).length > 0 && first.slice(2).every(p => INFO_PAGE.test(p)), 'wrangler: everything else that runs the Worker is an info page');
+  ok(first.slice(2).every(p => p.endsWith('.html') ? fs.existsSync(path.join(ROOT, 'public', p)) : first.includes(`${p}.html`)), 'wrangler: each info page exists, with and without .html');
   ok(cfg.assets.not_found_handling === 'single-page-application', 'wrangler: app routes still fall back to the page');
 }
 

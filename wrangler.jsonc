@@ -1,14 +1,32 @@
 {
   "name": "pace-ledger",
   "compatibility_date": "2026-08-13",
-  // Only the page itself goes through the Worker, which puts each address's
-  // own title and share image in it (worker/index.js). Every other file is
-  // served straight from dist/.
+  // Only the app's page and the info pages go through the Worker, which puts
+  // each address's own title and share image in the page and its own name on
+  // the info pages (worker/index.js). Every other file is served straight
+  // from dist/.
   "main": "worker/index.js",
   "assets": {
     "directory": "dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/", "/index.html"]
+    "run_worker_first": [
+      "/",
+      "/index.html",
+      "/home",
+      "/home.html",
+      "/documentation",
+      "/documentation.html",
+      "/support",
+      "/support.html",
+      "/privacy-policy",
+      "/privacy-policy.html",
+      "/terms-of-service",
+      "/terms-of-service.html",
+      "/delete-account",
+      "/delete-account.html",
+      "/offline",
+      "/offline.html"
+    ]
   }
 }
