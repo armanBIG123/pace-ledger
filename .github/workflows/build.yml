@@ -1,6 +1,7 @@
 # Checks every branch and pull request before it can go live:
 #  1. the site builds, exactly as Cloudflare will build it;
-#  2. no file uses a name it never imported (that would show a blank screen).
+#  2. no file uses a name it never imported (that would show a blank screen);
+#  3. every database change has its own number.
 name: Build check
 
 on:
@@ -16,6 +17,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
+      - name: Database change numbers
+        run: bash scripts/check-migrations.sh
       - name: Install
         run: npm install --no-audit --no-fund
       - name: Build
