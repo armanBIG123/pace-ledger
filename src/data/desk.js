@@ -24,6 +24,7 @@ const SAY = [
   [/bad_requested_on/, "The day it was requested can't be in the future."],
   [/bad_decided_on/, "The day it was decided can't be before it was requested, or in the future."],
   [/bad_requested_by/, 'Who asked is up to 80 characters.'],
+  [/bad_licensing_date/, "Check the dates: only the exam date can be in the future."],
   [/no_level_change/, 'That level change request is gone. Refresh and try again.'],
 ];
 const fail = error => {
@@ -77,6 +78,12 @@ export async function setDeskRule(systemId, carrier, months) {
 // requested_by, status, note }. With id: changes to it, or { id, delete: true }.
 export async function saveLevelChange(userId, carrier, change) {
   const { data, error } = await supabase.rpc('pl_desk_level_change', { p_user: userId, p_carrier: carrier, p_change: change });
+  return error ? fail(error) : { ok: true, row: data };
+}
+// An agent's licensing dates (20261222170000_desk_licensing_dates.sql):
+// any of { course_started_on, course_completed_on, exam_on, exam_passed_on }; "" clears.
+export async function setDeskLicensing(userId, dates) {
+  const { data, error } = await supabase.rpc('pl_desk_licensing', { p_user: userId, p_dates: dates });
   return error ? fail(error) : { ok: true, row: data };
 }
 // The signed-in agent's own corporation name and EIN: { corp_name, ein }.

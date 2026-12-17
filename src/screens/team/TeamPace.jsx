@@ -684,8 +684,12 @@ const PACE_VIEWS = [
   { key: 'promotion', label: 'Promotion' },
 ];
 
+// Fides (groups that set their own guidelines): the Recruiting tab, just
+// Recruits (website applications too) and Licensing.
+const GROUP_PACE_VIEWS = PACE_VIEWS.filter(v => v.key === 'recruits' || v.key === 'licensing');
 export function PeoplePaceBody({ user, scope = 'all', fetchMembers, heading, Icon, emptyMessage, memberLabel, initialView }) {
-  const [view, setView] = useState(PACE_VIEWS.some(v => v.key === initialView) ? initialView : 'pace');
+  const views = user.tools && user.tools.guides ? GROUP_PACE_VIEWS : PACE_VIEWS;
+  const [view, setView] = useState(views.some(v => v.key === initialView) ? initialView : views[0].key);
   const team = useLive(['team-members', scope, user.id, user.role], () => fetchMembers(user), { topics: ['people'] });
   const members = team.data || NONE;
   const loadingMembers = team.loading;
@@ -693,7 +697,7 @@ export function PeoplePaceBody({ user, scope = 'all', fetchMembers, heading, Ico
   return (
     <div className="tr-flat"><div className="tr-appts-shell">
       <nav className="tr-appts-sidebar" aria-label="Team Pace">
-        {PACE_VIEWS.map(v => (
+        {views.map(v => (
           <button
             key={v.key} type="button" className={`tr-sidebar-item tr-sidebar-item-week ${view === v.key ? 'tr-sidebar-item-active' : ''}`}
             onClick={() => setView(v.key)}>
