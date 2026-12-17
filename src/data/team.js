@@ -18,9 +18,11 @@ import { tidyName } from '../lib/names.js';
 const PEOPLE_COLS = 'id, display_name, email, manager_id, role, hierarchy_tier, hierarchy_tier_changed_at, created_at, npn, fg_writing_number, licensed_at';
 export async function fetchHierarchyPeople() {
   const load = cols => selectAll(o => supabase.from('profiles').select(cols, o).order('display_name').order('id'));
-  let { data, error } = await load(`${PEOPLE_COLS}, solar_system_id, carrier_writing_numbers`);
-  // Before the carrier writing numbers (20261204170000) and solar systems
-  // migrations, those columns aren't there yet.
+  let { data, error } = await load(`${PEOPLE_COLS}, solar_system_id, carrier_writing_numbers, carrier_list`);
+  // Before each agent's own carriers (20261224170000), the carrier writing
+  // numbers (20261204170000) and solar systems migrations, those columns
+  // aren't there yet.
+  if (error && error.code === '42703') ({ data, error } = await load(`${PEOPLE_COLS}, solar_system_id, carrier_writing_numbers`));
   if (error && error.code === '42703') ({ data, error } = await load(`${PEOPLE_COLS}, solar_system_id`));
   if (error && error.code === '42703') ({ data, error } = await load(PEOPLE_COLS));
   if (error) { console.error(error); return []; }

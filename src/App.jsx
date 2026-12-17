@@ -11,7 +11,7 @@ import { AdminView, AdvisorView, LimitedView, ManagerView } from './views/RoleVi
 import { ACTIVITY_TOOLS, isAdmin, toolsFor } from './lib/roles.js';
 import { fetchSolarSystems } from './data/solarSystems.js';
 import { fetchContractingSettings } from './data/contracting.js';
-import { setContractingInApp, setLicensingSystems } from './licensing.js';
+import { setContractingInApp, setLicensingSystems, setMyCarrierList } from './licensing.js';
 import { setAgencyName } from './lib/agency.js';
 import { applyBrand } from './lib/brand.js';
 import { setSiteAddresses } from './native.js';
@@ -175,6 +175,7 @@ function AccountApp() {
         // system (licensing.js).
         const homeSystem = (systems || []).find(s => data && s.id === data.solar_system_id) || null;
         const enabled = !!(contracting && contracting.enabled);
+        setMyCarrierList(data && data.carrier_list, data && data.id);
         setLicensingSystems(systems, data && data.solar_system_id);
         setContractingInApp(enabled && !(homeSystem && homeSystem.contracting === false), enabled);
         setAgencyName(homeSystem && homeSystem.email_name);

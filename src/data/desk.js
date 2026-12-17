@@ -27,6 +27,7 @@ const SAY = [
   [/bad_requested_by/, 'Who asked is up to 80 characters.'],
   [/bad_licensing_date/, "Check the dates: only the exam date can be in the future."],
   [/no_level_change/, 'That level change request is gone. Refresh and try again.'],
+  [/no_carriers/, 'Pick at least one carrier.'],
 ];
 const fail = error => {
   if (missing(error)) return { ok: false, error: NEEDS_UPDATE };
@@ -35,7 +36,8 @@ const fail = error => {
   return { ok: false, error: hit ? hit[1] : "Couldn't save. Check your connection and try again." };
 };
 
-// [{ id, name, email, role, joined, manager, phone, npn, corp_name, ein, numbers, progress, requests,
+// [{ id, name, email, role, joined, manager, manager_id, phone, npn, corp_name, ein,
+//    carriers (their own carriers, or null for all), numbers, progress, requests,
 //    terms: { carrier: { pct, level, office_status, contracted_on, at } },
 //    level_changes: [{ id, carrier, requested_on, from_level, to_level, to_pct, requested_by, status, note, decided_on, at }],
 //    note, note_at }]
@@ -80,6 +82,16 @@ export async function setDeskRule(systemId, carrier, months) {
 export async function saveLevelChange(userId, carrier, change) {
   const { data, error } = await supabase.rpc('pl_desk_level_change', { p_user: userId, p_carrier: carrier, p_change: change });
   return error ? fail(error) : { ok: true, row: data };
+}
+// Which of their solar system's carriers an agent has
+// (20261224170000_agent_carriers.sql): a list, or null for all of them.
+// Only those show on the desk and on their Contracting tab. downline: the
+// same for everyone under them. alsoSet: how many of those changed.
+export async function setAgentCarriers(userId, carriers, downline = false) {
+  const { data, error } = await supabase.rpc('pl_desk_set_carriers', { p_user: userId, p_carriers: carriers, p_downline: !!downline });
+  if (error) return fail(error);
+  const { also_set: alsoSet = 0, ...row } = data || {};
+  return { ok: true, row, alsoSet };
 }
 // An agent's licensing dates (20261222170000_desk_licensing_dates.sql):
 // any of { course_started_on, course_completed_on, exam_on, exam_passed_on }; "" clears.

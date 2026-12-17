@@ -13,10 +13,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock, Download, ExternalLink, Eye, EyeOff, Lock, Mail, MessageSquare, Pencil, Phone, Plus, RefreshCw, Search, Send, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
 import { Modal, PageHead } from '../components/ui.jsx';
 import { isGalaxyAdmin } from '../lib/roles.js';
-import { amlStatus, licensingStatus } from '../licensing.js';
+import { amlStatus, licensingStatus, pickCarriers } from '../licensing.js';
 import { fmtPhone } from '../lib/phone.js';
 import { downloadCSV } from '../lib/format.js';
-import { fetchDeskBoard, fetchDeskRules, fetchNotSignedIn, formatEin, importDeskAgents, maskEin, saveLevelChange, sendSignInLink, setDeskCarrier, setDeskLicensing, setDeskRule, setDeskTerms, updateDeskAgent } from '../data/desk.js';
+import { fetchDeskBoard, fetchDeskRules, fetchNotSignedIn, formatEin, importDeskAgents, maskEin, saveLevelChange, sendSignInLink, setAgentCarriers, setDeskCarrier, setDeskLicensing, setDeskRule, setDeskTerms, updateDeskAgent } from '../data/desk.js';
 import { parseCsv } from '../lib/leads.js';
 import { rowsToDeskAgents } from '../lib/deskImport.js';
 import { DEFAULT_MONTHS, LEVEL_STATUS, OPEN_LEVEL_STATUSES, levelChangeEligibility } from '../lib/levelChange.js';
@@ -35,8 +35,9 @@ const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${Stri
 const daysSince = at => (at ? Math.floor((Date.now() - new Date(at).getTime()) / 86400000) : null);
 
 // One agent, worked out: their licensing, each carrier's status, where they stand.
+// Only the carriers the desk picked for them (all, unless it picked some).
 function shape(row, system, rules = {}) {
-  const carriers = (system && system.writing_carriers) || [];
+  const carriers = pickCarriers((system && system.writing_carriers) || [], row.carriers);
   const changes = row.level_changes || [];
   const numbers = row.numbers || {};
   const requests = row.requests || {};
@@ -116,6 +117,15 @@ export function DeskBody({ user }) {
     .filter(a => !needle || [a.name, a.email, a.manager, a.npn, a.corp_name].some(v => String(v || '').toLowerCase().includes(needle)));
   const open = openId ? agents.find(a => a.id === openId) : null;
   const replace = row => setRows(list => list.map(r => (r.id === row.id ? row : r)));
+  // How many people are under someone (in this solar system), at any depth.
+  const under = id => {
+    const kids = new Map();
+    (rows || []).forEach(r => { if (r.manager_id) kids.set(r.manager_id, [...(kids.get(r.manager_id) || []), r.id]); });
+    const seen = new Set([id]);
+    const stack = [id];
+    while (stack.length) (kids.get(stack.pop()) || []).forEach(k => { if (!seen.has(k)) { seen.add(k); stack.push(k); } });
+    return seen.size - 1;
+  };
   // A leader's SureLC link reaches everyone under them: reload the board quietly.
   const refresh = () => fetchDeskBoard(systemId).then(r => { if (!r.error) setRows(r.rows); });
 
@@ -199,7 +209,7 @@ export function DeskBody({ user }) {
           </p>
         </>
       )}
-      {open ? <AgentPanel agent={open} notSignedIn={!!notIn[open.id]} onClose={() => setOpenId(null)} onSaved={replace} onTeamChanged={refresh} /> : null}
+      {open ? <AgentPanel agent={open} system={system} under={under(open.id)} notSignedIn={!!notIn[open.id]} onClose={() => setOpenId(null)} onSaved={replace} onTeamChanged={refresh} /> : null}
       {importing && system ? <ImportPanel system={system} onClose={() => setImporting(false)} onDone={() => { setImporting(false); load(); }} /> : null}
       {rulesOpen && system ? <RulesPanel system={system} rules={rules} onSaved={setRules} onClose={() => setRulesOpen(false)} /> : null}
     </div>
@@ -208,7 +218,7 @@ export function DeskBody({ user }) {
 
 // One agent: contact, licensing, NPN, profile submitted, the team's note,
 // and each carrier.
-function AgentPanel({ agent: a, notSignedIn, onClose, onSaved, onTeamChanged }) {
+function AgentPanel({ agent: a, system, under = 0, notSignedIn, onClose, onSaved, onTeamChanged }) {
   const [npn, setNpn] = useState(a.npn || '');
   const [corp, setCorp] = useState(a.corp_name || '');
   const [note, setNote] = useState(a.note || '');
@@ -289,6 +299,7 @@ function AgentPanel({ agent: a, notSignedIn, onClose, onSaved, onTeamChanged }) 
       {msg ? <p className={msg.bad ? 'tr-error' : 'tr-desk-saved'} role={msg.bad ? 'alert' : 'status'}>{msg.text}</p> : null}
 
       <h4 className="tr-h4">Carriers</h4>
+      <CarrierPicker key={a.id} agent={a} system={system} under={under} onSaved={onSaved} onTeamChanged={onTeamChanged} />
       <p className="tr-desk-carrier-help">Status, writing number and note: the agent sees them. <span><Lock size={12} aria-hidden="true" /> %, level, office status, contracted date and level changes: the office only.</span></p>
       <datalist id="tr-desk-office-statuses">{OFFICE_STATUSES.map(o => <option key={o} value={o} />)}</datalist>
       <ul className="tr-desk-carrier-list">
@@ -428,6 +439,80 @@ function CarrierRow({ agentId, cell, onSaved }) {
       {err ? <small className="tr-error" role="alert">{err}</small> : null}
       {cell.status === 'appointed' || cell.contracted || cell.changes.length ? <LevelChanges agentId={agentId} cell={cell} onSaved={onSaved} /> : null}
     </li>
+  );
+}
+
+// Which carriers an agent has, like deselecting carriers in SureLC: only
+// these show on the desk and on their Contracting tab. Turn one on later
+// when they're contracted with it. Can set the same for everyone under them.
+function CarrierPicker({ agent: a, system, under, onSaved, onTeamChanged }) {
+  const all = (system && system.writing_carriers) || [];
+  const theirs = pickCarriers(all, a.carriers);
+  const [editing, setEditing] = useState(false);
+  const [picked, setPicked] = useState(theirs);
+  const [team, setTeam] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  if (!all.length) return null;
+  const first = String(a.name || '').split(' ')[0] || 'them';
+  const same = picked.length === theirs.length && picked.every(c => theirs.includes(c));
+  // Turned off, but something is on file for it: it stays saved, just hidden.
+  const onFile = c => (a.numbers || {})[c] || (a.requests || {})[c] || (a.terms || {})[c];
+  const hiding = all.filter(c => !picked.includes(c) && onFile(c));
+  const toggle = c => setPicked(list => (list.includes(c) ? list.filter(x => x !== c) : all.filter(x => x === c || list.includes(x))));
+  function start() { setPicked(theirs); setTeam(false); setMsg(null); setEditing(true); }
+  async function save() {
+    setBusy(true); setMsg(null);
+    const res = await setAgentCarriers(a.id, picked.length === all.length ? null : picked, team && under > 0);
+    setBusy(false);
+    if (!res.ok) { setMsg({ bad: true, text: res.error }); return; }
+    onSaved(res.row);
+    if (res.alsoSet) onTeamChanged();
+    setEditing(false);
+    setMsg({ text: team && under > 0 ? `Saved for ${first} and ${res.alsoSet} ${res.alsoSet === 1 ? 'person' : 'people'} under them.` : 'Saved.' });
+  }
+  if (!editing) {
+    return (
+      <div className="tr-desk-pick">
+        <p className="tr-desk-pick-sum">
+          {theirs.length === all.length ? <>Has all {all.length} of {system.name}'s carriers.</> : <>Has {theirs.length} of {all.length} carriers: {theirs.join(', ')}.</>}
+          {' '}<button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={start}><SlidersHorizontal size={13} aria-hidden="true" /> Choose carriers</button>
+        </p>
+        {msg ? <p className={msg.bad ? 'tr-error' : 'tr-desk-saved'} role={msg.bad ? 'alert' : 'status'}>{msg.text}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <fieldset className="tr-desk-pick tr-desk-pick-open">
+      <legend>Carriers {first} has <small>(only these show on the desk and on their Contracting tab)</small></legend>
+      <div className="tr-desk-pick-quick">
+        <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => setPicked(all)}>All {all.length}</button>
+        <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => setPicked([])}>Clear</button>
+        <span className="tr-desk-pick-count" role="status">{picked.length} of {all.length} picked</span>
+      </div>
+      <ul className="tr-desk-pick-list">
+        {all.map(c => (
+          <li key={c}>
+            <label className={picked.includes(c) ? 'tr-desk-pick-on' : ''}>
+              <input type="checkbox" checked={picked.includes(c)} onChange={() => toggle(c)} />
+              <span>{c}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      {hiding.length ? <p className="tr-desk-pick-warn">{hiding.join(', ')} {hiding.length === 1 ? 'has' : 'have'} a status, writing number or terms on file. {hiding.length === 1 ? 'It stays' : 'They stay'} saved, just hidden until you turn {hiding.length === 1 ? 'it' : 'them'} back on.</p> : null}
+      {under > 0 ? (
+        <label className="tr-desk-pick-team">
+          <input type="checkbox" checked={team} onChange={e => setTeam(e.target.checked)} />
+          <span>Same carriers for the {under} {under === 1 ? 'person' : 'people'} under {first}</span>
+        </label>
+      ) : null}
+      {msg ? <p className={msg.bad ? 'tr-error' : 'tr-desk-saved'} role={msg.bad ? 'alert' : 'status'}>{msg.text}</p> : null}
+      <div className="tr-desk-pick-acts">
+        <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => { setEditing(false); setMsg(null); }}>Cancel</button>
+        <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy || !picked.length || (same && !team)} onClick={save}>{busy ? 'Saving…' : 'Save carriers'}</button>
+      </div>
+    </fieldset>
   );
 }
 
