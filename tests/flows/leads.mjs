@@ -99,10 +99,13 @@ try {
   page = await open(PAT, after, '/clients');
   await page.waitForSelector('.tr-cl-subbar', { timeout: 15000 });
   await page.waitForTimeout(800);
-  const pill = page.locator('.tr-cl-pill-leads');
-  const pillText = await pill.innerText({ timeout: 5000 }).catch(async () => 'none: ' + (await page.locator('.tr-cl-subbar').innerText()));
-  ok(/Leads to call\s*3/.test(pillText), 'Clients: Leads to call 3: ' + pillText);
-  await pill.click();
+  const btn = page.locator('.tr-cl-top-acts .tr-btn-leads');
+  const btnText = (await btn.innerText({ timeout: 5000 }).catch(() => 'none')).replace(/\s+/g, ' ');
+  ok(/Leads 3/.test(btnText), 'Clients: a Leads button up top, 3 to call: ' + btnText);
+  const strip = page.locator('.tr-cl-leads-strip');
+  ok(/3 leads to call/.test(await strip.innerText({ timeout: 5000 }).catch(() => 'none')), 'and a strip under the stages: 3 leads to call');
+  await shot(page, `${SHOTS}/03a-clients-leads.png`);
+  await strip.getByRole('button', { name: 'Call my leads' }).click();
   await page.locator('.tr-leads').waitFor();
   ok(!(await page.getByRole('button', { name: 'Hand out' }).count()) && !(await page.getByRole('button', { name: 'Vendors' }).count()), 'an agent without a team just sees his leads');
   ok(!(await page.getByRole('button', { name: 'Upload leads' }).count()), 'and can\'t upload');
