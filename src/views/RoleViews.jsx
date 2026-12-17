@@ -379,6 +379,7 @@ export function LimitedView({ user }) {
         <Screens id={tab}>
           {tab === 'home' && <HomeBody user={user} go={go} />}
           {tab === 'contracting' && <MyContractingBody user={user} />}
+          {tab === 'growth' && <GrowthBody user={user} view={nav.growthView} onView={nav.setGrowthView} />}
           {tab === 'quoter' && <QuoterBody user={user} />}
           {tab === 'desk' && <DeskBody user={user} />}
           {tab === 'resources' && <DocumentsBody user={user} />}

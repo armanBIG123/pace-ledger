@@ -220,7 +220,7 @@ try {
   ok(new URL(page.url()).pathname === '/home', 'opens on /home');
   const nav = await text(page, 'header');
   ok(/Home/.test(nav) && /Contracting/.test(nav) && /Quoter/.test(nav) && /Resources/.test(nav), 'tabs: Home, Contracting, Quoter, Resources: ' + nav);
-  ok(!/Contracting desk|\bDesk\b/.test(nav) && !/\bToday\b|\bClients\b|\bGrowth\b/.test(nav), 'no desk, no activity tools');
+  ok(!/Contracting desk|\bDesk\b/.test(nav) && !/\bToday\b|\bClients\b/.test(nav) && /\bGrowth\b/.test(nav), 'no desk, no activity tools; Growth for their group’s promotion guidelines');
   const home = await text(page, '.tr-home');
   ok(/^Fides Insurance Group Good (morning|afternoon|evening), Pat\./i.test(home), 'hello, with Fides above it: ' + home.slice(0, 80));
   await page.locator('.tr-home-ring').waitFor();

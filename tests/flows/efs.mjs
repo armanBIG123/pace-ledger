@@ -59,7 +59,7 @@ try {
   await page.locator('.tr-my-contracting').waitFor({ timeout: 15000 });
   await page.locator('.tr-lic-steps').waitFor({ timeout: 10000 });
   const nav = await text(page, 'header');
-  ok(/Contracting/.test(nav) && /Resources/.test(nav) && !/\bToday\b|\bClients\b|\bGrowth\b/.test(nav), 'activity tools off: Contracting and Resources');
+  ok(/Contracting/.test(nav) && /Resources/.test(nav) && !/\bToday\b|\bClients\b/.test(nav) && /\bGrowth\b/.test(nav), 'activity tools off: Contracting and Resources (and Growth for promotion guidelines)');
   let body = await text(page, '.tr-my-contracting');
   ok(/Your licensing and contracting steps, in one place\./.test(body), 'Contracting: their licensing and contracting steps');
   ok(!/contracting link/i.test(body) && !/producer agreement/i.test(body), 'no contracting link step, no BIG producer agreement');

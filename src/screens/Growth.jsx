@@ -12,6 +12,7 @@ import { BusinessPlanBody } from './BusinessPlan.jsx';
 import { CommissionsBody } from './Commissions.jsx';
 import { hierarchyTierLabel, HIERARCHY_TIERS } from '../hierarchy.js';
 import { BadgeShelf } from '../components/badges.jsx';
+import { GuideBody } from './GrowthGuide.jsx';
 
 export const GROWTH_VIEWS = [
   { key: 'path', label: 'My path' },
@@ -20,6 +21,12 @@ export const GROWTH_VIEWS = [
   { key: 'licensing', label: 'Licensing' },
   { key: 'incentives', label: 'Incentives' },
   { key: 'guide', label: 'Promotion guide' },
+];
+// Solar systems whose groups set their own (Fides): just their promotion
+// guidelines and comp schedule.
+export const GROUP_GROWTH_VIEWS = [
+  { key: 'guide', label: 'Promotion guidelines' },
+  { key: 'comp', label: 'Comp schedule' },
 ];
 
 // This month's paycheck, from your own sales and your Business Plan goal.
@@ -39,12 +46,13 @@ function Paycheck({ user, onPlan }) {
 }
 
 export function GrowthBody({ user, view, onView }) {
-  const views = GROWTH_VIEWS;
-  const current = views.some(v => v.key === view) ? view : 'path';
+  const groups = !!(user.tools && user.tools.guides);
+  const views = groups ? GROUP_GROWTH_VIEWS : GROWTH_VIEWS;
+  const current = views.some(v => v.key === view) ? view : views[0].key;
   const tier = HIERARCHY_TIERS.find(t => t.key === user.hierarchyTier);
   return (
     <div className="tr-growth">
-      <PageHead title="Growth" sub="Where you are, where you're going, what it pays, and the plan to get there." />
+      <PageHead title="Growth" sub={groups ? "Your group's promotion guidelines and what each level pays." : "Where you are, where you're going, what it pays, and the plan to get there."} />
       <div className="tr-flat">
         <div className="tr-appts-shell">
           <nav className="tr-appts-sidebar" aria-label="Growth">
@@ -72,7 +80,8 @@ export function GrowthBody({ user, view, onView }) {
             {current === 'pay' && <CommissionsBody user={user} />}
             {current === 'licensing' && <LicensingBody user={user} />}
             {current === 'incentives' && <IncentivesBody />}
-            {current === 'guide' && (
+            {groups && (current === 'guide' || current === 'comp') && <GuideBody user={user} part={current} />}
+            {!groups && current === 'guide' && (
               <>
                 <PageHead title="Promotion guide" sub={tier ? `Your level: ${hierarchyTierLabel(user.hierarchyTier)} · ${tier.commission}% commission` : "Your level hasn't been set yet. Ask a super admin to set it in Manage Team."} />
                 <TierLadder currentTierKey={user.hierarchyTier} />

@@ -50,7 +50,11 @@ export function myWorkTabs(tools) {
   const on = k => !tools || tools[k] !== false;
   const out = MY_WORK_TABS.filter(t => t.id !== 'resources' && on(TOOL_OF_TAB[t.id]));
   if (!on('today')) out.unshift(HOME_TAB);
-  if (!on('growth')) out.push(CONTRACTING_TAB);
+  // Groups that set their own promotion guidelines (Fides): Growth for those,
+  // and Contracting too.
+  const groups = !!(tools && tools.guides);
+  if (groups && !on('growth')) out.push(MY_WORK_TABS.find(t => t.id === 'growth'));
+  if (!on('growth') || groups) out.push(CONTRACTING_TAB);
   if (tools && tools.quoter) out.push(QUOTER_TAB);
   if (tools && tools.desk) out.push(DESK_TAB);
   out.push(MY_WORK_TABS.find(t => t.id === 'resources'));
