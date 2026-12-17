@@ -70,7 +70,7 @@ try {
   await page.locator('.tr-home').waitFor({ timeout: 15000 });
   const nav = await text(page, 'header');
   ok(/Contracting/.test(nav) && /Quoter/.test(nav) && /Resources/.test(nav), 'tabs: Contracting, Quoter, Resources');
-  ok(!/\bToday\b|\bClients\b|\bCalendar\b|\bGrowth\b/.test(nav), 'no activity tools: ' + nav);
+  ok(!/\bToday\b|\bClients\b|\bCalendar\b/.test(nav) && /\bGrowth\b/.test(nav), 'no activity tools (Growth only for promotion guidelines): ' + nav);
   await page.getByRole('button', { name: 'Quoter', exact: true }).first().click();
   await page.locator('.tr-quoter').waitFor();
   ok(new URL(page.url()).pathname === '/quoter', 'the Quoter has its own address');
