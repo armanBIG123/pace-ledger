@@ -71,7 +71,7 @@ export function AuthScreen() {
         // Supabase answers "success" without creating anything when the
         // email already has an account (the invitation isn't used).
         if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          setError('An account with this email already exists. Choose "I already have one" to log in.');
+          setError('An account with this email already exists (your contracting team may have set it up for you). Choose "I already have one", then "Forgot password?" to set your password.');
           return;
         }
         // The link is used up now; drop it from the address bar.

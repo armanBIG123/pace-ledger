@@ -164,6 +164,28 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     Object.entries(a.p_dates || {}).forEach(([k, v]) => { lp[k] = v || null; });
     return row(p.id);
   };
+  // Import agents (supabase/functions/desk-import): set up who isn't here
+  // by email; fill in desk details for who is (20261223170000_desk_signins.sql).
+  PL.rpc.pl_desk_not_signed_in = a => {
+    if (!deskOk(a.p_system)) throw new Error('not_allowed');
+    return Object.fromEntries(PL.db.profiles.filter(p => p.solar_system_id === a.p_system && p.never_signed_in).map(p => [p.id, true]));
+  };
+  PL.fn['desk-import'] = body => {
+    if (!deskOk(body.systemId)) { const e = new Error('not_allowed'); e.status = 403; throw e; }
+    return { results: body.agents.map(ag => {
+      const email = (ag.email || '').toLowerCase();
+      let p = PL.db.profiles.find(x => x.email && x.email.toLowerCase() === email && x.solar_system_id === body.systemId);
+      if (!p && !email) return { name: ag.name, email, result: 'skipped', reason: 'needs an email to set up their account', warnings: [] };
+      const added = !p;
+      if (!p) {
+        p = { id: 'imp-' + PL.db.profiles.length, email, display_name: ag.name, role: 'advisor', solar_system_id: body.systemId, manager_id: null, created_at: new Date().toISOString(), hierarchy_tier: 'UA', tools: {}, never_signed_in: true };
+        PL.db.profiles.push(p);
+      }
+      if (ag.npn) p.npn = ag.npn;
+      for (const c of ag.carriers || []) if (c.number) p.carrier_writing_numbers = { ...(p.carrier_writing_numbers || {}), [c.carrier]: c.number };
+      return { name: ag.name, email, result: added ? 'added' : 'updated', warnings: [] };
+    }) };
+  };
   PL.rpc.pl_desk_board = a => {
     if (!deskOk(a.p_system)) throw new Error('not_allowed');
     return PL.db.profiles.filter(p => p.solar_system_id === a.p_system && p.role !== 'super_admin')
@@ -616,6 +638,38 @@ try {
   await page.getByRole('tab', { name: 'Elite Financial Services' }).click();
   await page.locator('.tr-desk-row', { hasText: 'Ellis Vaughn' }).waitFor();
   ok(await page.locator('.tr-desk-row').count() === 1, 'EFS: Ellis');
+  ok(errorsOk(page), 'no errors');
+  await page.close();
+
+  // ---- 8b. Import agents: a contracting sheet onto the desk ----
+  page = await open(DANA);
+  await page.locator('.tr-home').waitFor({ timeout: 15000 });
+  await tab(page, 'Contracting desk').click();
+  await page.locator('.tr-desk-row').first().waitFor({ timeout: 15000 });
+  await page.getByRole('button', { name: 'Import agents' }).click();
+  const imp = page.locator('.tr-desk-agent');
+  await imp.locator('input[type=file]').setInputFiles({ name: 'elite.csv', mimeType: 'text/csv', buffer: Buffer.from([
+    'Name,Email,NPN,Upline,Carrier,Writing number,Level',
+    'Nubia Hayes,nubia@example.com,22303425,ELITE,AFLAC,AF-2002,100',
+    'Nubia Hayes,nubia@example.com,,,Corebridge,,110',
+    'Pat Quinn,pat@example.com,12345678,,CICA,,',
+    'Brianna Hinojosa,,collect,ELITE,AFLAC,,110',
+  ].join('\n')) });
+  const sum = (await imp.locator('.tr-desk-import-sum').innerText()).replace(/\s+/g, ' ');
+  ok(/3 agents, 4 carrier lines\. 2 have an email; 1 without one will be skipped/.test(sum), 'Import: what it found: ' + sum);
+  await imp.getByRole('button', { name: 'Import 2 agents' }).click();
+  await imp.locator('.tr-desk-import-results').waitFor({ timeout: 10000 });
+  ok(/1 set up, 1 updated, 1 skipped/.test(await imp.locator('.tr-desk-ok').innerText()), 'one set up (Nubia), one updated (Pat), Brianna skipped: ' + await imp.locator('.tr-desk-ok').innerText());
+  ok(/Brianna Hinojosa skipped · needs an email/.test((await imp.locator('.tr-desk-import-results').innerText()).replace(/\s+/g, ' ')), 'and why');
+  const calls = await page.evaluate(() => window.__PL.calls.filter(c => c.fn === 'desk-import'));
+  ok(calls.length === 1 && calls[0].body.agents.length === 3, 'one call with all three');
+  ok(calls[0].body.agents[0].carriers.length === 2 && calls[0].body.agents[0].carriers[0].status === 'appointed' && calls[0].body.agents[0].npn === '22303425', 'Nubia: two carriers, a writing number means appointed');
+  await imp.getByRole('button', { name: 'Done' }).click();
+  await page.locator('.tr-desk-row', { hasText: 'Nubia Hayes' }).waitFor({ timeout: 10000 });
+  ok(/hasn't signed in/.test(await page.locator('.tr-desk-row', { hasText: 'Nubia Hayes' }).innerText()), 'Nubia is on the desk: hasn’t signed in');
+  await page.locator('.tr-desk-row', { hasText: 'Nubia Hayes' }).click();
+  ok(/Hasn't signed in to PaceLedger yet/.test(await page.locator('.tr-desk-notin-card').innerText()) && await page.getByRole('button', { name: 'Send sign-in link' }).count() === 1, 'her card offers Send sign-in link');
+  await shot(page, `${SHOTS}/08b-desk-import.png`, { fullPage: true });
   ok(errorsOk(page), 'no errors');
   await page.close();
 
