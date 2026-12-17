@@ -91,7 +91,8 @@ const SETUP = `window.__PL_SETUP = function (PL) {
       surelc_link: (sl(id) || {}).url || null, surelc: linkFor(id),
       numbers: p.carrier_writing_numbers || {}, progress: lp,
       requests: Object.fromEntries(PL.db.carrier_requests.filter(r => r.user_id === id).map(r => [r.carrier, { status: r.status, note: r.note, at: r.updated_at }])),
-      terms: Object.fromEntries((PL.db.carrier_terms || []).filter(r => r.user_id === id).map(r => [r.carrier, { pct: r.comp_pct, level: r.level, office_status: r.office_status, at: r.updated_at }])),
+      terms: Object.fromEntries((PL.db.carrier_terms || []).filter(r => r.user_id === id).map(r => [r.carrier, { pct: r.comp_pct, level: r.level, office_status: r.office_status, contracted_on: r.contracted_on || null, at: r.updated_at }])),
+      level_changes: (PL.db.level_changes || []).filter(r => r.user_id === id).slice().sort((x, y) => (x.requested_on < y.requested_on ? 1 : -1)).map(r => { const o = { ...r }; delete o.user_id; return o; }),
       note: dn ? dn.note : null, note_at: dn ? dn.updated_at : null };
   };
   const putBusiness = (id, c) => {
@@ -114,9 +115,45 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     if ('pct' in t) { const v = String(t.pct || '').replace('%', '').trim(); if (v && (!/^[0-9]{1,3}([.][0-9]{1,2})?$/.test(v) || +v > 200)) throw new Error('bad_pct'); next.comp_pct = v ? +v : null; }
     if ('level' in t) next.level = String(t.level || '').trim() || null;
     if ('office_status' in t) next.office_status = String(t.office_status || '').trim() || null;
+    if ('contracted_on' in t) { const v = String(t.contracted_on || ''); if (v && v > new Date().toISOString().slice(0, 10)) throw new Error('bad_contracted_on'); next.contracted_on = v || null; }
     PL.db.carrier_terms = (PL.db.carrier_terms || []).filter(r => !(r.user_id === p.id && r.carrier === a.p_carrier));
-    if (next.comp_pct !== null || next.level || next.office_status) PL.db.carrier_terms.push(next);
+    if (next.comp_pct !== null || next.level || next.office_status || next.contracted_on) PL.db.carrier_terms.push(next);
     PL.deskTerms = (PL.deskTerms || []).concat([a]);
+    return row(p.id);
+  };
+  // Level changes (20261220170000_contract_dates_level_changes.sql).
+  const months = (sys, c) => { const r = (PL.db.carrier_rules || []).find(x => x.solar_system_id === sys && x.carrier === c); return r ? r.level_change_months : 6; };
+  PL.rpc.pl_desk_rules = a => {
+    if (!deskOk(a.p_system)) throw new Error('not_allowed');
+    return Object.fromEntries((sysOf(a.p_system).writing_carriers || []).map(c => [c, months(a.p_system, c)]));
+  };
+  PL.rpc.pl_desk_set_rule = a => {
+    if (!deskOk(a.p_system)) throw new Error('not_allowed');
+    if (a.p_months !== null && (a.p_months < 0 || a.p_months > 60)) throw new Error('bad_months');
+    PL.db.carrier_rules = (PL.db.carrier_rules || []).filter(x => !(x.solar_system_id === a.p_system && x.carrier === a.p_carrier));
+    if (a.p_months !== null && a.p_months !== 6) PL.db.carrier_rules.push({ solar_system_id: a.p_system, carrier: a.p_carrier, level_change_months: a.p_months });
+    return PL.rpc.pl_desk_rules({ p_system: a.p_system });
+  };
+  PL.rpc.pl_desk_level_change = a => {
+    const p = PL.db.profiles.find(x => x.id === a.p_user);
+    if (!p || !deskOk(p.solar_system_id)) throw new Error('not_allowed');
+    const c = a.p_change || {};
+    const today = new Date().toISOString().slice(0, 10);
+    PL.db.level_changes = PL.db.level_changes || [];
+    let cur = c.id ? PL.db.level_changes.find(r => r.id === c.id && r.user_id === p.id && r.carrier === a.p_carrier) : null;
+    if (c.id && !cur) throw new Error('no_level_change');
+    if (c.delete) { PL.db.level_changes = PL.db.level_changes.filter(r => r.id !== c.id); return row(p.id); }
+    const was = cur ? cur.status : null;
+    if (!cur) {
+      if (!String(c.to_level || '').trim()) throw new Error('to_level_required');
+      cur = { id: 'lc-' + (PL.db.level_changes.length + 1), user_id: p.id, carrier: a.p_carrier, requested_on: c.requested_on || today, from_level: String(c.from_level || '').trim() || null,
+        to_level: String(c.to_level).trim(), to_pct: c.to_pct ? +c.to_pct : null, requested_by: String(c.requested_by || '').trim() || null, status: c.status || 'requested', note: String(c.note || '').trim() || null, decided_on: null };
+      PL.db.level_changes.push(cur);
+    } else if (c.status) cur.status = c.status;
+    cur.decided_on = ['approved', 'declined'].includes(cur.status) ? (cur.decided_on || today) : null;
+    cur.at = new Date().toISOString();
+    if (cur.status === 'approved' && was !== 'approved') PL.rpc.pl_desk_terms({ p_user: p.id, p_carrier: a.p_carrier, p_terms: cur.to_pct !== null ? { level: cur.to_level, pct: String(cur.to_pct) } : { level: cur.to_level } });
+    PL.levelCalls = (PL.levelCalls || []).concat([a]);
     return row(p.id);
   };
   PL.rpc.pl_desk_board = a => {
@@ -274,9 +311,9 @@ try {
   const csv = fs.readFileSync(await dl.path(), 'utf8');
   ok(/^contracting-FIDES-\d{4}-\d{2}-\d{2}\.csv$/.test(dl.suggestedFilename()), 'a CSV: ' + dl.suggestedFilename());
   const lines = csv.trim().split(/\r?\n/);
-  ok(lines[0] === "Agent's name,Corporation name,Phone number,Email,NPN,EIN,Carrier,Upline,%,Level,Status (office use only),Carrier status (agent sees),Writing number,Where they are,AML course passed", 'the contracting sheet’s columns: ' + lines[0]);
+  ok(lines[0] === "Agent's name,Corporation name,Phone number,Email,NPN,EIN,Carrier,Upline,%,Level,Status (office use only),Carrier status (agent sees),Writing number,Where they are,AML course passed,Contracted date,Level change allowed from,Open level change", 'the contracting sheet’s columns: ' + lines[0]);
   const patLines = lines.filter(l => l.startsWith('Pat Quinn,'));
-  ok(patLines.length === 3 && /^Pat Quinn,,\(512\) 555-0147,pat@example\.com,12345678,,AFLAC,Dana Whitfield,,,,Appointed,AF-1001,Waiting on carriers,$/.test(patLines[0])
+  ok(patLines.length === 3 && /^Pat Quinn,,\(512\) 555-0147,pat@example\.com,12345678,,AFLAC,Dana Whitfield,,,,Appointed,AF-1001,Waiting on carriers,,,,$/.test(patLines[0])
     && /,Corebridge,Dana Whitfield,,,,Requested,,/.test(patLines[1]) && /,CICA,Dana Whitfield,,,,Declined,,/.test(patLines[2]), 'Pat: a row per carrier with anything on it: ' + patLines.join(' / '));
   ok(lines.filter(l => l.startsWith('Riley Park,')).length === 1 && /^Riley Park,,,riley@example\.com,,,,Dana Whitfield,/.test(lines.find(l => l.startsWith('Riley Park,'))), 'Riley: one row, no carrier yet');
 
@@ -347,7 +384,63 @@ try {
   {
     const [dl2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
     const rowsOut = fs.readFileSync(await dl2.path(), 'utf8').trim().split(/\r?\n/).filter(l => l.startsWith('Pat Quinn,'));
-    ok(rowsOut.some(l => l === 'Pat Quinn,Quinn Insurance Agency LLC,(512) 555-0147,pat@example.com,12345678,12-3456789,CICA,Dana Whitfield,102.5%,Level 3,Waiting on agent,Declined,,Waiting on carriers,'), 'the export: every column filled for CICA: ' + rowsOut.join(' / '));
+    ok(rowsOut.some(l => l === 'Pat Quinn,Quinn Insurance Agency LLC,(512) 555-0147,pat@example.com,12345678,12-3456789,CICA,Dana Whitfield,102.5%,Level 3,Waiting on agent,Declined,,Waiting on carriers,,,,'), 'the export: every column filled for CICA: ' + rowsOut.join(' / '));
+  }
+
+  // ---- 4b. Contracted dates and commission level changes ----
+  {
+    const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const ago = n => ymd(new Date(Date.now() - n * 864e5));
+    await patRow.click();
+    await panel.waitFor();
+    const coreNow = panel.locator('.tr-desk-carrier', { hasText: 'Corebridge' });
+    ok(await coreNow.getByLabel('Corebridge contracted date').inputValue() === ymd(new Date()), 'Corebridge appointed today: contracted today');
+    const aflac = panel.locator('.tr-desk-carrier', { hasText: 'AFLAC' });
+    ok(/Add the contracted date to see when a level change is allowed/.test(await aflac.innerText()), 'AFLAC: no contracted date yet, says so');
+    await aflac.getByLabel('AFLAC contracted date').fill(ago(60));
+    await aflac.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.waitForFunction(d => (window.__PL.db.carrier_terms || []).some(r => r.carrier === 'AFLAC' && r.contracted_on === d), ago(60));
+    await aflac.locator('.tr-desk-elig-wait').waitFor();
+    ok(/Not eligible for a level change until .*\(\d+ days; 6 months after contracting\)/.test((await aflac.locator('.tr-desk-elig').innerText()).replace(/\s+/g, ' ')), 'contracted 60 days ago: not eligible yet, with the date');
+    await aflac.getByRole('button', { name: 'Log level change request' }).click();
+    await aflac.getByLabel('AFLAC level change to').fill('Level 2');
+    await aflac.getByLabel('AFLAC level change new %').fill('95');
+    await aflac.getByLabel('AFLAC level change requested by').fill('Dana Whitfield');
+    ok(/may not process it yet/.test(await aflac.locator('.tr-desk-level-warn').innerText()), 'an early request: a heads-up, still allowed');
+    await aflac.getByRole('button', { name: 'Save request' }).click();
+    await aflac.locator('.tr-desk-level').waitFor();
+    ok(await page.evaluate(() => { const l = (window.__PL.db.level_changes || [])[0] || {}; return l.carrier === 'AFLAC' && l.to_level === 'Level 2' && l.to_pct === 95 && l.requested_by === 'Dana Whitfield' && l.status === 'requested'; }), 'logged: AFLAC to Level 2 (95%), asked by Dana');
+    ok(/Asked before/.test(await aflac.locator('.tr-desk-level').innerText()), 'flagged as asked early');
+    await shot(page, `${SHOTS}/06b-desk-level-change.png`);
+    await page.getByRole('button', { name: 'Close' }).click();
+    ok(/1 level change open/.test(await patRow.innerText()), 'the list: 1 level change open');
+    await page.locator('.tr-desk-chip', { hasText: 'Level changes open' }).click();
+    ok((await page.locator('.tr-desk-who strong').allInnerTexts()).join() === 'Pat Quinn', 'filter: level changes open');
+    await page.locator('.tr-desk-chip', { hasText: 'Everyone' }).click();
+    // approved: the new level goes on AFLAC
+    await patRow.click();
+    await panel.locator('.tr-desk-level select').selectOption('approved');
+    await page.waitForFunction(() => (window.__PL.db.carrier_terms || []).some(r => r.carrier === 'AFLAC' && r.level === 'Level 2' && r.comp_pct === 95));
+    ok(await page.evaluate(() => window.__PL.db.level_changes[0].status === 'approved' && !!window.__PL.db.level_changes[0].decided_on), 'approved, with the day');
+    await page.waitForTimeout(300);
+    ok(await panel.getByLabel('AFLAC level', { exact: true }).inputValue() === 'Level 2' && await panel.getByLabel('AFLAC %', { exact: true }).inputValue() === '95', 'AFLAC now shows Level 2 at 95%');
+    await page.getByRole('button', { name: 'Close' }).click();
+    // carrier rules: AFLAC with no wait
+    await page.getByRole('button', { name: 'Carrier rules' }).click();
+    const rules = page.locator('.tr-desk-rules');
+    await rules.waitFor();
+    ok(await rules.getByLabel('CICA months before a level change').inputValue() === '6', '6 months unless changed');
+    await rules.getByLabel('AFLAC months before a level change').fill('0');
+    await rules.locator('li', { hasText: 'AFLAC' }).getByRole('button', { name: 'Save' }).click();
+    await rules.locator('.tr-desk-saved').waitFor();
+    ok(await page.evaluate(() => (window.__PL.db.carrier_rules || []).some(r => r.carrier === 'AFLAC' && r.level_change_months === 0)), 'AFLAC: no wait');
+    await shot(page, `${SHOTS}/06c-desk-carrier-rules.png`);
+    await rules.getByRole('button', { name: 'Close' }).click();
+    await patRow.click();
+    ok(/Eligible for a level change/.test(await panel.locator('.tr-desk-carrier', { hasText: 'AFLAC' }).locator('.tr-desk-elig').innerText()), 'AFLAC: eligible now');
+    const [dl3] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Close' }).click().then(() => page.getByRole('button', { name: 'Export' }).click())]);
+    const aflacLine = fs.readFileSync(await dl3.path(), 'utf8').trim().split(/\r?\n/).find(l => l.startsWith('Pat Quinn,') && l.includes(',AFLAC,'));
+    ok(aflacLine.endsWith(`,${ago(60)},${ago(60)},`), 'the export: contracted date and when a level change is allowed: ' + aflacLine);
   }
 
   // ---- 5. Sam: NPN fixed, profile marked submitted ----

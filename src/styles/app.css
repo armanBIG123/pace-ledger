@@ -4284,6 +4284,34 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-desk-term-office { flex: 1 1 180px; }
 .tr-desk-term-office input { background: var(--paper); border-style: dashed; }
 .tr-desk-terms > button { margin-left: auto; }
+.tr-desk-term-date { flex: 0 1 150px; }
+.tr-desk-who em.tr-desk-level-flag { color: var(--brass-dark, var(--ink)); }
+.tr-desk-levels { margin: 6px 0 0 18px; display: flex; flex-direction: column; gap: 6px; }
+.tr-desk-levels-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+.tr-desk-elig { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: var(--text-xs); padding: 3px 8px; border-radius: 999px; background: var(--paper); color: var(--slate); }
+.tr-desk-elig-ok { background: color-mix(in srgb, var(--green-dark) 12%, transparent); color: var(--green-dark); font-weight: 600; }
+.tr-desk-elig-wait { background: color-mix(in srgb, var(--amber-dark, var(--rust-dark)) 12%, transparent); color: var(--amber-dark, var(--rust-dark)); }
+.tr-desk-elig-wait strong { font-weight: 700; }
+.tr-desk-level-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 8px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--paper); }
+.tr-desk-level-form .tr-desk-term { flex: 1 1 120px; }
+.tr-desk-level-form .tr-desk-term-pct { flex: 0 0 76px; }
+.tr-desk-level-form .tr-desk-term-office { flex: 2 1 200px; }
+.tr-desk-level-form input { min-height: 34px; padding: 5px 8px; font: inherit; font-size: var(--text-sm); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); width: 100%; }
+.tr-desk-level-warn { flex: 1 1 100%; margin: 0; font-size: var(--text-xs); color: var(--amber-dark, var(--rust-dark)); }
+.tr-desk-level-actions { flex: 1 1 100%; display: flex; justify-content: flex-end; gap: 8px; }
+.tr-desk-level-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.tr-desk-level { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 8px; border-radius: var(--radius-sm); background: var(--paper); }
+.tr-desk-level-what { flex: 1 1 220px; display: flex; flex-direction: column; min-width: 0; font-size: var(--text-sm); color: var(--ink); }
+.tr-desk-level-what small { color: var(--slate-light); font-size: var(--text-xs); }
+.tr-desk-level-early { font-style: normal; font-size: var(--text-xs); font-weight: 600; color: var(--amber-dark, var(--rust-dark)); }
+.tr-desk-level-approved .tr-desk-level-what strong { color: var(--green-dark); }
+.tr-desk-level-declined, .tr-desk-level-withdrawn { opacity: .7; }
+.tr-desk-rule-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.tr-desk-rule-list li { padding: 6px 0; border-top: 1px solid var(--line); }
+.tr-desk-rule-list form { display: flex; align-items: center; gap: 8px; }
+.tr-desk-rule-list label { flex: 1 1 auto; font-weight: 600; color: var(--ink); }
+.tr-desk-rule-list input { width: 56px; min-height: 34px; padding: 5px 8px; font: inherit; text-align: center; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); }
+.tr-desk-rule-list span { font-size: var(--text-sm); color: var(--slate-light); }
 .tr-desk-carrier-help { margin: -4px 0 6px; font-size: var(--text-xs); color: var(--slate-light); }
 .tr-desk-carrier-help span { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; }
 .tr-desk-ein { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
@@ -4298,6 +4326,8 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
   .tr-desk-terms { padding-left: 0; }
   .tr-desk-term-office { flex-basis: 100%; }
   .tr-desk-terms > button { margin-left: 0; width: 100%; }
+  .tr-desk-levels { margin-left: 0; }
+  .tr-desk-term-date { flex-basis: calc(50% - 4px); }
 }
 /* Dark mode: the few light fills that aren't tokens. */
 :root[data-theme="dark"] .tr-chal-board { background: rgba(15,26,36,.9); border-color: #3A3020; }
@@ -4306,7 +4336,7 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 :root[data-theme="dark"] .tr-chal-step-1 .tr-chal-face { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px #E9B949; }
 :root[data-theme="dark"] .tr-chal-ic-appointments { background: #2E1C10; color: #F1A673; }
 :root[data-theme="dark"] .tr-chal-ic-recruits { background: #12233A; }
-.tr-desk-agent .tr-row-head { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.tr-desk-agent .tr-row-head, .tr-desk-rules .tr-row-head { display: flex; flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .tr-desk-agent .tr-row-head > div { min-width: 0; }
 
 /* Sign-in on a solar system's own address (Fides' portal): its badge and name. */
