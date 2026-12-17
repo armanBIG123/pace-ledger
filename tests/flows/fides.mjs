@@ -659,9 +659,10 @@ try {
   ok(/3 agents, 4 carrier lines\. 2 have an email; 1 without one will be skipped/.test(sum), 'Import: what it found: ' + sum);
   await imp.getByRole('button', { name: 'Import 2 agents' }).click();
   await imp.locator('.tr-desk-import-results').waitFor({ timeout: 10000 });
-  ok(/1 set up, 1 updated, 0 skipped/.test(await imp.locator('.tr-desk-ok').innerText()), 'one set up (Nubia), one updated (Pat)');
+  ok(/1 set up, 1 updated, 1 skipped/.test(await imp.locator('.tr-desk-ok').innerText()), 'one set up (Nubia), one updated (Pat), Brianna skipped: ' + await imp.locator('.tr-desk-ok').innerText());
+  ok(/Brianna Hinojosa skipped · needs an email/.test((await imp.locator('.tr-desk-import-results').innerText()).replace(/\s+/g, ' ')), 'and why');
   const calls = await page.evaluate(() => window.__PL.calls.filter(c => c.fn === 'desk-import'));
-  ok(calls.length === 1 && calls[0].body.agents.length === 2 && !calls[0].body.agents.some(x => x.name === 'Brianna Hinojosa'), 'only agents with an email are sent');
+  ok(calls.length === 1 && calls[0].body.agents.length === 3, 'one call with all three');
   ok(calls[0].body.agents[0].carriers.length === 2 && calls[0].body.agents[0].carriers[0].status === 'appointed' && calls[0].body.agents[0].npn === '22303425', 'Nubia: two carriers, a writing number means appointed');
   await imp.getByRole('button', { name: 'Done' }).click();
   await page.locator('.tr-desk-row', { hasText: 'Nubia Hayes' }).waitFor({ timeout: 10000 });
