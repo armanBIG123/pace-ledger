@@ -182,6 +182,23 @@ try {
   await shot(page, `${SHOTS}/04-default-phone.png`, { fullPage: true });
   ok(errorsOk(page), 'no errors');
   await page.close();
+  // ---- 5. With Team views on (as Fides has it): one Team tab and the Org Chart ----
+  {
+    const db2 = base();
+    db2.solar_systems[0].tool_defaults = { ...off, team: true, clients: true };
+    page = await open(DANA, db2);
+    await page.locator('.tr-main').waitFor({ timeout: 15000 });
+    await page.goto(url + '/team');
+    await page.waitForTimeout(800);
+    const nav = (await page.locator('header').innerText()).replace(/\s+/g, ' ');
+    ok(/\bTeam\b/.test(nav) && /Org Chart/.test(nav) && /Manage Team/.test(nav) && /Client Forms/.test(nav), 'Team, Org Chart, Client Forms, Manage Team: ' + nav);
+    ok(!/Overview|Team Prospecting|Team Pace|Track Production|Profiles/.test(nav), 'no Overview, Team Prospecting, Team Pace or Profiles');
+    await page.goto(url + '/team/pace');
+    await page.waitForTimeout(800);
+    ok(new URL(page.url()).pathname !== '/team/pace', 'an old Team Pace link goes elsewhere: ' + new URL(page.url()).pathname);
+    ok(errorsOk(page), 'no errors');
+    await page.close();
+  }
 } catch (e) {
   failures++;
   console.log('FAIL (crash)', e.message.split('\n')[0]);

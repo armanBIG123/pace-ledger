@@ -241,3 +241,18 @@ select pg_temp.expect_error(format('select public.pl_desk_rules(%L)', :'fides'),
 select pg_temp.expect_error(format('select public.pl_desk_set_rule(%L, %L, 1)', :'fides', 'AFLAC'), 'not_allowed');
 select pg_temp.expect_error($$select public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"to_level":"110"}')$$, 'not_allowed');
 select pg_temp.expect_error($$select public.pl_level_change_from('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC')$$, 'permission denied');
+
+\echo == 10 licensing dates
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.expect_error($$select public.pl_desk_licensing('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{"exam_passed_on":"2099-01-01"}')$$, 'bad_licensing_date');
+select pg_temp.expect_error($$select public.pl_desk_licensing('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{"course_started_on":"soon"}')$$, 'bad_licensing_date');
+select pg_temp.expect_error($$select public.pl_desk_licensing('22222222-2222-2222-2222-222222222222', '{"course_started_on":"2026-01-01"}')$$, 'not_allowed');
+select pg_temp.check((select r -> 'progress' ->> 'course_started_on' = '2026-11-02' and r -> 'progress' ->> 'exam_on' = (current_date + 10)::text
+  from public.pl_desk_licensing('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', jsonb_build_object('course_started_on', '2026-11-02', 'exam_on', (current_date + 10)::text)) r), 'course started, exam booked ahead');
+select pg_temp.check((select r -> 'progress' ->> 'course_started_on' is null and r -> 'progress' ->> 'aml_completed_on' = '2025-06-02'
+  from public.pl_desk_licensing('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{"course_started_on":""}') r), 'cleared; the rest stays');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where target_name = 'Jamie Ortiz' and details like 'course started Nov 2, 2026, exam date %'), 'logged');
+set role authenticated;
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+select pg_temp.expect_error($$select public.pl_desk_licensing('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{"exam_passed_on":"2026-12-01"}')$$, 'not_allowed');

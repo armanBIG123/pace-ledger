@@ -79,6 +79,8 @@ function useViewNav(allows = () => true, home = 'overview', teamHome = 'teamhome
     const room = new URLSearchParams(window.location.search).get('chat');
     if (room) return { group: 'mine', tab: 'chat', room: CHAT_ROOMS.includes(room) ? room : null };
     const r = routeFor(window.location.pathname);
+    // /team when the Overview isn't theirs (Fides): their first Team tab.
+    if (r && r.group === 'team' && r.tab === 'teamhome' && !allows(r.tab) && teamHome && allows(teamHome)) return { ...r, tab: teamHome };
     return r && (r.tab === 'chat' || allows(r.tab)) ? r : null;
   });
   const [group, setGroup] = useState(start && start.group ? start.group : 'mine'); // 'mine' | 'team'
@@ -241,12 +243,18 @@ function toolsLayout(user) {
   const tools = user.tools || {};
   const mine = myWorkTabs(tools);
   const adminTabs = isGalaxyAdmin(user) ? ADMIN_TEAM_TABS : SUPER_MANAGER_TEAM_TABS;
-  const team = isAdmin(user)
+  const all = isAdmin(user)
     ? adminTabs.filter(t => tools.team !== false || !TEAM_TABS.some(x => x.id === t.id))
     : tools.team !== false ? TEAM_TABS : [];
+  // Fides (groups that set their own guidelines): one Team tab (production)
+  // and the Org Chart; no Overview, Team Prospecting, Team Pace or Profiles.
+  const team = tools.guides
+    ? all.filter(t => !FIDES_HIDDEN_TEAM_TABS.includes(t.id)).map(t => (t.id === 'production' ? { ...t, label: 'Team', short: 'Team' } : t))
+    : all;
   const kinds = ['invite', ...(tools.clients !== false ? ['appointment', 'prospect', 'outcome', 'intake'] : []), ...(tools.today !== false ? ['challenge'] : [])];
   return { tools, mine, team, kinds, appts: tools.clients !== false || tools.calendar !== false };
 }
+const FIDES_HIDDEN_TEAM_TABS = ['teamhome', 'teamsystems', 'pace', 'profiles'];
 const idsOf = (...lists) => new Set(lists.flat().map(t => t.id).concat('chat'));
 
 // Appointment reminders on the phone (Clients or Calendar on).

@@ -156,6 +156,14 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     PL.levelCalls = (PL.levelCalls || []).concat([a]);
     return row(p.id);
   };
+  PL.rpc.pl_desk_licensing = a => {
+    const p = PL.db.profiles.find(x => x.id === a.p_user);
+    if (!p || !deskOk(p.solar_system_id)) throw new Error('not_allowed');
+    let lp = PL.db.licensing_progress.find(r => r.user_id === p.id);
+    if (!lp) { lp = { user_id: p.id }; PL.db.licensing_progress.push(lp); }
+    Object.entries(a.p_dates || {}).forEach(([k, v]) => { lp[k] = v || null; });
+    return row(p.id);
+  };
   PL.rpc.pl_desk_board = a => {
     if (!deskOk(a.p_system)) throw new Error('not_allowed');
     return PL.db.profiles.filter(p => p.solar_system_id === a.p_system && p.role !== 'super_admin')
@@ -441,6 +449,21 @@ try {
     const [dl3] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Close' }).click().then(() => page.getByRole('button', { name: 'Export' }).click())]);
     const aflacLine = fs.readFileSync(await dl3.path(), 'utf8').trim().split(/\r?\n/).find(l => l.startsWith('Pat Quinn,') && l.includes(',AFLAC,'));
     ok(aflacLine.endsWith(`,${ago(60)},${ago(60)},`), 'the export: contracted date and when a level change is allowed: ' + aflacLine);
+  }
+
+  // ---- 4c. Riley's licensing dates ----
+  {
+    await page.locator('.tr-desk-row', { hasText: 'Riley Park' }).click();
+    await panel.waitFor();
+    ok(/Course started/.test(await panel.locator('.tr-desk-lic-dates').innerText()), 'Riley: course started shows');
+    await panel.getByRole('button', { name: 'Edit dates' }).click();
+    await panel.getByLabel('Course finished').fill('2026-12-10');
+    await panel.getByLabel('Exam date').fill('2027-01-15');
+    await panel.getByRole('button', { name: 'Save dates' }).click();
+    await page.waitForFunction(() => { const lp = window.__PL.db.licensing_progress.find(r => r.user_id === 'f1f1f1f1-0000-4000-8000-000000000003'); return lp && lp.course_completed_on === '2026-12-10' && lp.exam_on === '2027-01-15'; });
+    await panel.locator('.tr-desk-lic-dates').waitFor();
+    ok(/Course finished Dec 10, 2026/.test(await panel.locator('.tr-desk-lic-dates').innerText()) && /Exam date Jan 15, 2027/.test(await panel.locator('.tr-desk-lic-dates').innerText()), 'the desk fixes Riley’s course and exam dates');
+    await page.getByRole('button', { name: 'Close' }).click();
   }
 
   // ---- 5. Sam: NPN fixed, profile marked submitted ----

@@ -14,7 +14,7 @@ import { isGalaxyAdmin } from '../lib/roles.js';
 import { amlStatus, licensingStatus } from '../licensing.js';
 import { fmtPhone } from '../lib/phone.js';
 import { downloadCSV } from '../lib/format.js';
-import { fetchDeskBoard, fetchDeskRules, formatEin, maskEin, saveLevelChange, setDeskCarrier, setDeskRule, setDeskTerms, updateDeskAgent } from '../data/desk.js';
+import { fetchDeskBoard, fetchDeskRules, formatEin, maskEin, saveLevelChange, setDeskCarrier, setDeskLicensing, setDeskRule, setDeskTerms, updateDeskAgent } from '../data/desk.js';
 import { DEFAULT_MONTHS, LEVEL_STATUS, OPEN_LEVEL_STATUSES, levelChangeEligibility } from '../lib/levelChange.js';
 
 const STATUS = {
@@ -237,6 +237,7 @@ function AgentPanel({ agent: a, onClose, onSaved, onTeamChanged }) {
       <ol className="tr-desk-steps">
         {a.status.steps.map(s => <li key={s.key} className={a.status.done[s.key] ? 'tr-desk-step-done' : ''}>{a.status.done[s.key] ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : <span aria-hidden="true" />}{s.leader || s.title}</li>)}
       </ol>
+      <LicensingDates agent={a} onSaved={onSaved} />
       <div className="tr-desk-fields">
         <form className="tr-desk-field" onSubmit={e => { e.preventDefault(); save('npn', { npn }); }}>
           <label htmlFor="tr-desk-npn">NPN</label>
@@ -284,6 +285,47 @@ function AgentPanel({ agent: a, onClose, onSaved, onTeamChanged }) {
         {a.cells.map(c => <CarrierRow key={c.carrier} agentId={a.id} cell={c} onSaved={onSaved} />)}
       </ul>
     </Modal>
+  );
+}
+
+// The licensing dates (course, exam): shown, and fixed with Edit dates.
+const LIC_DATES = [['course_started_on', 'Course started'], ['course_completed_on', 'Course finished'], ['exam_on', 'Exam date'], ['exam_passed_on', 'Exam passed']];
+function LicensingDates({ agent: a, onSaved }) {
+  const p = a.progress || {};
+  const [open, setOpen] = useState(false);
+  const [vals, setVals] = useState({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const start = () => { setVals(Object.fromEntries(LIC_DATES.map(([k]) => [k, p[k] || '']))); setErr(''); setOpen(true); };
+  const changed = LIC_DATES.filter(([k]) => (vals[k] || '') !== (p[k] || ''));
+  async function save(e) {
+    e.preventDefault();
+    setBusy(true); setErr('');
+    const res = await setDeskLicensing(a.id, Object.fromEntries(changed.map(([k]) => [k, vals[k] || ''])));
+    setBusy(false);
+    if (!res.ok) { setErr(res.error); return; }
+    onSaved(res.row); setOpen(false);
+  }
+  if (!open) {
+    const shown = LIC_DATES.filter(([k]) => p[k]);
+    return (
+      <p className="tr-desk-lic-dates">
+        {shown.length ? shown.map(([k, label]) => <span key={k}>{label} {yearDay(p[k])}</span>) : <span>No course or exam dates on file.</span>}
+        <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={start}><Pencil size={12} aria-hidden="true" /> Edit dates</button>
+      </p>
+    );
+  }
+  return (
+    <form className="tr-desk-lic-form" onSubmit={save} aria-label="Licensing dates">
+      {LIC_DATES.map(([k, label]) => (
+        <label key={k} className="tr-desk-term tr-desk-term-date"><span>{label}</span>
+          <input type="date" value={vals[k] || ''} max={k === 'exam_on' ? undefined : todayStr()} onChange={e => setVals(v => ({ ...v, [k]: e.target.value }))} aria-label={label} />
+        </label>
+      ))}
+      <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => setOpen(false)}>Cancel</button>
+      <button type="submit" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy || !changed.length}>{busy ? 'Saving…' : 'Save dates'}</button>
+      {err ? <small className="tr-error" role="alert">{err}</small> : null}
+    </form>
   );
 }
 
