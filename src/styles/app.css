@@ -4422,3 +4422,51 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-apps-msg { flex-basis: 100%; margin: 4px 0 0; font-style: italic; }
 .tr-apps-status select { min-width: 130px; }
 .tr-apps-not_a_fit, .tr-apps-joined { opacity: .65; }
+
+/* Growth → Promotion guidelines and Comp schedule (groups that set their own). */
+.tr-guide { display: flex; flex-direction: column; gap: 12px; }
+.tr-guide-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.tr-guide-empty p { margin: 0; }
+.tr-guide-intro p { margin: 0 0 8px; color: var(--ink); }
+.tr-guide-intro p:last-child { margin-bottom: 0; }
+.tr-guide-link { align-self: flex-start; }
+.tr-guide-levels { list-style: none; margin: 0; padding: 4px 18px; }
+.tr-guide-levels > li { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.tr-guide-levels > li:first-child { border-top: 0; }
+.tr-guide-levels > li > div { flex: 1; min-width: 0; }
+.tr-guide-step { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: var(--text-xs); font-weight: 700; background: var(--paper); color: var(--brass-dark, var(--ink)); border: 1px solid var(--line-strong); }
+.tr-guide-level-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.tr-guide-level-head strong { color: var(--ink); font-size: var(--text-md); }
+.tr-guide-pct { font-weight: 700; color: var(--green-dark); }
+.tr-guide-reqs p { margin: 4px 0 0; font-size: var(--text-sm); color: var(--slate); }
+.tr-guide-updated { margin: 0; font-size: var(--text-xs); color: var(--slate-light); }
+.tr-guide-comp-wrap { overflow-x: auto; }
+.tr-guide-comp { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.tr-guide-comp th, .tr-guide-comp td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+.tr-guide-comp th:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
+.tr-guide-comp thead th { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .04em; color: var(--slate-light); }
+.tr-guide-comp tbody th { color: var(--ink); font-weight: 600; }
+.tr-guide-comp-edit input { width: 64px; min-height: 32px; padding: 4px 6px; font: inherit; text-align: center; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); }
+.tr-guide-comp-edit th:first-child input { width: 160px; text-align: left; }
+.tr-guide-comp-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.tr-guide-leaders { display: flex; flex-direction: column; gap: 8px; }
+.tr-guide-leaders .tr-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.tr-guide-leaders h3 { display: inline-flex; align-items: center; gap: 6px; }
+.tr-guide-leader-list { list-style: none; margin: 0; padding: 0; }
+.tr-guide-leader-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
+.tr-guide-leader-list li > span { flex: 1 1 220px; display: flex; flex-direction: column; min-width: 0; }
+.tr-guide-leader-list small { color: var(--slate-light); font-size: var(--text-xs); }
+.tr-guide-name { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.tr-guide-field { display: flex; flex-direction: column; gap: 3px; flex: 1 1 180px; margin-bottom: 8px; }
+.tr-guide-field > span { font-size: var(--text-xs); font-weight: 600; color: var(--slate-light); text-transform: uppercase; letter-spacing: .05em; }
+.tr-guide-field > span small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.tr-guide-field input, .tr-guide-field select, .tr-guide-field textarea { min-height: 36px; padding: 6px 8px; font: inherit; font-size: var(--text-sm); border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); width: 100%; }
+.tr-guide-name .tr-guide-field { margin-bottom: 0; }
+.tr-guide-editor { display: flex; flex-direction: column; gap: 12px; }
+.tr-guide-edit-levels { list-style: none; margin: 0 0 8px; padding: 0; }
+.tr-guide-edit-levels > li { padding: 10px 0; border-top: 1px solid var(--line); }
+.tr-guide-edit-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.tr-guide-field-name { flex: 2 1 200px; }
+.tr-guide-field-pct { flex: 0 0 100px; }
+.tr-guide-edit-tools { display: inline-flex; gap: 2px; margin-bottom: 10px; }
+.tr-guide-editor-actions { display: flex; justify-content: flex-end; gap: 8px; }

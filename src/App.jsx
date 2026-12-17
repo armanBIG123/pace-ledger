@@ -226,7 +226,9 @@ function AccountApp() {
     writerSystemShort: (home || {}).short_name || '',
     solarSystems: systems,
     // Each tool on or off (Manage Team): { today, clients, calendar, growth, team, quoter }.
-    tools: toolsFor(profile, home),
+    // guides: their groups set their own promotion guidelines and comp
+    // schedules (solar systems that contract on their own, like Fides).
+    tools: { ...toolsFor(profile, home), guides: !!home && home.contracting === false },
   };
   // None of the five activity tools: Contracting, Resources and Chat (and the Quoter, if it's on).
   const activity = ACTIVITY_TOOLS.some(k => user.tools[k]);

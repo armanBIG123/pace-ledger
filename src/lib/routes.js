@@ -10,7 +10,7 @@
 const MINE = { today: 'overview', clients: 'pipeline', calendar: 'calendar', growth: 'growth', resources: 'resources', contracting: 'contracting', quoter: 'quoter', home: 'home', desk: 'desk' };
 const TEAM = { '': 'teamhome', prospecting: 'teamsystems', pace: 'pace', production: 'production', org: 'org', profiles: 'profiles', forms: 'clientforms', manage: 'users' };
 export const CLIENT_LISTS = ['clients', 'names', 'booked', 'outcome', 'followup', 'won', 'leads'];
-export const GROWTH_PARTS = ['path', 'pay', 'plan', 'licensing', 'incentives', 'guide'];
+export const GROWTH_PARTS = ['path', 'pay', 'plan', 'licensing', 'incentives', 'guide', 'comp'];
 export const CHAT_ROOMS = ['megaphone', 'general', 'work', 'urgent', 'reports'];
 const slugOf = (map, id) => Object.keys(map).find(k => map[k] === id);
 

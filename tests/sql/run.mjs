@@ -44,6 +44,8 @@ const SUITES = {
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/carriers-extra.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'),
     M('supabase/migrations/20261210170000_tool_switches.sql'), M('supabase/migrations/20261211170000_fides_insurance_group.sql'),
     M('supabase/migrations/20261215170000_solar_system_addresses.sql'), M('supabase/migrations/20261215170000_solar_system_addresses.sql')], test: S('addresses.sql') },
+  // The Group Leaders migration runs twice: it must be safe to run again.
+  guides: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261221170000_group_guides.sql'), M('supabase/migrations/20261221170000_group_guides.sql')], test: S('guides.sql') },
   // The book of business migration runs twice: it must be safe to run again.
   book: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/carriers-extra.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'),
