@@ -593,7 +593,7 @@ export function LicensingBody({ user }) {
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const savedProfile = { npn: saved.npn, fg_writing_number: saved.fg, carrier_writing_numbers: saved.carriers, licensed_at: saved.licensedAt };
+  const savedProfile = { id: user.id, npn: saved.npn, fg_writing_number: saved.fg, carrier_writing_numbers: saved.carriers, licensed_at: saved.licensedAt };
   // Locked once everything's in: their NPN and every writing number.
   const complete = v => !!(v.npn && (carriers ? carriers.every(c => v.carriers[c]) : v.fg));
 
