@@ -69,6 +69,16 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     const t = m.tools || {};
     return m.solar_system_id === sys && (t.desk === true || (t.desk === undefined && m.role === 'super_manager'));
   };
+  // SureLC links (20261219170000_surelc_links_aml.sql): their own, or the nearest upline's.
+  const sl = id => (PL.db.surelc_links || []).find(r => r.user_id === id);
+  const linkFor = id => {
+    for (let p = PL.db.profiles.find(x => x.id === id), n = 0; p && n < 60; p = PL.db.profiles.find(x => x.id === p.manager_id), n++) {
+      const l = sl(p.id);
+      if (l) return { url: l.url, from_id: p.id, from_name: p.display_name };
+    }
+    return null;
+  };
+  PL.rpc.pl_my_surelc_link = () => linkFor(PL.user.id);
   const row = id => {
     const p = PL.db.profiles.find(x => x.id === id);
     const m = PL.db.profiles.find(x => x.id === p.manager_id);
@@ -78,6 +88,7 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     const ab = (PL.db.agent_business || []).find(r => r.user_id === id) || {};
     return { id: p.id, name: p.display_name, email: p.email, role: p.role, joined: p.created_at, manager: m ? m.display_name : null, phone: c ? c.phone : null, npn: p.npn || null,
       corp_name: ab.corp_name || null, ein: ab.ein || null,
+      surelc_link: (sl(id) || {}).url || null, surelc: linkFor(id),
       numbers: p.carrier_writing_numbers || {}, progress: lp,
       requests: Object.fromEntries(PL.db.carrier_requests.filter(r => r.user_id === id).map(r => [r.carrier, { status: r.status, note: r.note, at: r.updated_at }])),
       terms: Object.fromEntries((PL.db.carrier_terms || []).filter(r => r.user_id === id).map(r => [r.carrier, { pct: r.comp_pct, level: r.level, office_status: r.office_status, at: r.updated_at }])),
@@ -139,6 +150,17 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     }
     if ('note' in c) { PL.db.desk_notes = (PL.db.desk_notes || []).filter(r => r.user_id !== p.id); if (c.note) PL.db.desk_notes.push({ user_id: p.id, note: c.note, updated_at: new Date().toISOString() }); }
     if ('corp_name' in c || 'ein' in c) putBusiness(p.id, c);
+    if ('aml_completed_on' in c) {
+      let lp = PL.db.licensing_progress.find(r => r.user_id === p.id);
+      if (!lp) { lp = { user_id: p.id }; PL.db.licensing_progress.push(lp); }
+      lp.aml_completed_on = c.aml_completed_on || null;
+    }
+    if ('surelc_link' in c) {
+      const v = String(c.surelc_link || '').trim();
+      if (v && !/^https:[/][/]([a-z0-9-]+[.])*surancebay[.]com([/]|$)/i.test(v)) throw new Error('bad_surelc_link');
+      PL.db.surelc_links = (PL.db.surelc_links || []).filter(r => r.user_id !== p.id);
+      if (v) PL.db.surelc_links.push({ user_id: p.id, url: v });
+    }
     PL.deskUpdates = (PL.deskUpdates || []).concat([a]);
     return row(p.id);
   };
@@ -165,7 +187,7 @@ try {
   const home = await text(page, '.tr-home');
   ok(/^Fides Insurance Group Good (morning|afternoon|evening), Pat\./i.test(home), 'hello, with Fides above it: ' + home.slice(0, 80));
   await page.locator('.tr-home-ring').waitFor();
-  ok(await page.locator('.tr-home-ring').getAttribute('aria-label') === '7 of 7 steps done', 'a ring: 7 of 7 steps (one carrier on file)');
+  ok(await page.locator('.tr-home-ring').getAttribute('aria-label') === '8 of 8 steps done', 'a ring: 8 of 8 steps (one carrier on file, so the AML step counts as done)');
   const ct = await text(page, '.tr-home-contracting');
   ok(/Your contracting Licensed and appointed\. Keep adding carriers\./i.test(ct), 'licensed and appointed, keep adding carriers: ' + ct);
   ok(/1 of 6 carriers appointed · 1 in progress with the contracting team/.test(ct), '1 of 6 appointed, 1 in progress (a decline isn’t)');
@@ -252,9 +274,9 @@ try {
   const csv = fs.readFileSync(await dl.path(), 'utf8');
   ok(/^contracting-FIDES-\d{4}-\d{2}-\d{2}\.csv$/.test(dl.suggestedFilename()), 'a CSV: ' + dl.suggestedFilename());
   const lines = csv.trim().split(/\r?\n/);
-  ok(lines[0] === "Agent's name,Corporation name,Phone number,Email,NPN,EIN,Carrier,Upline,%,Level,Status (office use only),Carrier status (agent sees),Writing number,Where they are", 'the contracting sheet’s columns: ' + lines[0]);
+  ok(lines[0] === "Agent's name,Corporation name,Phone number,Email,NPN,EIN,Carrier,Upline,%,Level,Status (office use only),Carrier status (agent sees),Writing number,Where they are,AML course passed", 'the contracting sheet’s columns: ' + lines[0]);
   const patLines = lines.filter(l => l.startsWith('Pat Quinn,'));
-  ok(patLines.length === 3 && /^Pat Quinn,,\(512\) 555-0147,pat@example\.com,12345678,,AFLAC,Dana Whitfield,,,,Appointed,AF-1001,Waiting on carriers$/.test(patLines[0])
+  ok(patLines.length === 3 && /^Pat Quinn,,\(512\) 555-0147,pat@example\.com,12345678,,AFLAC,Dana Whitfield,,,,Appointed,AF-1001,Waiting on carriers,$/.test(patLines[0])
     && /,Corebridge,Dana Whitfield,,,,Requested,,/.test(patLines[1]) && /,CICA,Dana Whitfield,,,,Declined,,/.test(patLines[2]), 'Pat: a row per carrier with anything on it: ' + patLines.join(' / '));
   ok(lines.filter(l => l.startsWith('Riley Park,')).length === 1 && /^Riley Park,,,riley@example\.com,,,,Dana Whitfield,/.test(lines.find(l => l.startsWith('Riley Park,'))), 'Riley: one row, no carrier yet');
 
@@ -325,7 +347,7 @@ try {
   {
     const [dl2] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export' }).click()]);
     const rowsOut = fs.readFileSync(await dl2.path(), 'utf8').trim().split(/\r?\n/).filter(l => l.startsWith('Pat Quinn,'));
-    ok(rowsOut.some(l => l === 'Pat Quinn,Quinn Insurance Agency LLC,(512) 555-0147,pat@example.com,12345678,12-3456789,CICA,Dana Whitfield,102.5%,Level 3,Waiting on agent,Declined,,Waiting on carriers'), 'the export: every column filled for CICA: ' + rowsOut.join(' / '));
+    ok(rowsOut.some(l => l === 'Pat Quinn,Quinn Insurance Agency LLC,(512) 555-0147,pat@example.com,12345678,12-3456789,CICA,Dana Whitfield,102.5%,Level 3,Waiting on agent,Declined,,Waiting on carriers,'), 'the export: every column filled for CICA: ' + rowsOut.join(' / '));
   }
 
   // ---- 5. Sam: NPN fixed, profile marked submitted ----
@@ -388,6 +410,71 @@ try {
     ok(await page.evaluate(() => JSON.stringify(window.__PL.db.agent_business)) === JSON.stringify([{ user_id: 'f1f1f1f1-0000-4000-8000-000000000002', corp_name: 'Quinn Insurance Agency LLC', ein: '98-7654321' }]), 'on file for the desk');
     await shot(page, `${SHOTS}/09-agent-corporation.png`);
     ok(errorsOk(page), 'no errors');
+    await page.close();
+  }
+
+  // ---- 6b. SureLC links and the AML course ----
+  {
+    const LINK = 'https://surelc.surancebay.com/producer/#/signup?gaId=4242';
+    const db = base();
+    page = await open(DANA, { db });
+    await page.goto(url + '/desk');
+    await page.locator('.tr-desk-row').first().waitFor({ timeout: 15000 });
+    ok(/No AML on file/.test(await page.locator('.tr-desk-row', { hasText: 'Sam Ortiz' }).innerText()), 'Sam (licensed, no AML date): flagged on the desk');
+    await page.locator('.tr-desk-chip', { hasText: 'AML missing or due' }).click();
+    const amlNames = (await page.locator('.tr-desk-who strong').allInnerTexts()).join('|');
+    ok(amlNames === 'Pat Quinn|Sam Ortiz', 'AML missing or due: the licensed agents without a date: ' + amlNames);
+    await page.locator('.tr-desk-chip', { hasText: 'Everyone' }).click();
+    await page.locator('.tr-desk-row', { has: page.locator('.tr-desk-who strong', { hasText: /^Dana Whitfield$/ }) }).click();
+    let panel = page.locator('.tr-desk-agent');
+    await panel.waitFor();
+    await panel.getByLabel(/SureLC link for their team/).fill('https://example.com/not-surelc');
+    await panel.locator('.tr-desk-surelc').getByRole('button', { name: 'Save' }).click();
+    await panel.locator('.tr-error').waitFor();
+    ok(/surancebay\.com/.test(await panel.locator('.tr-error').innerText()), 'a link that isn’t SureLC is turned away');
+    await panel.getByLabel(/SureLC link for their team/).fill(LINK);
+    await panel.locator('.tr-desk-surelc').getByRole('button', { name: 'Save' }).click();
+    await panel.locator('.tr-desk-saved').waitFor();
+    ok(/They use their own link\./.test(await panel.locator('.tr-desk-surelc').innerText()), 'Dana’s team link saved');
+    await page.getByRole('button', { name: 'Close' }).click();
+    await page.locator('.tr-desk-row', { hasText: 'Pat Quinn' }).click();
+    panel = page.locator('.tr-desk-agent');
+    ok(/They use Dana Whitfield's link\./.test(await panel.locator('.tr-desk-surelc').innerText()), 'Pat (under Dana) uses Dana’s link');
+    await panel.getByLabel(/AML course/).fill('2026-11-02');
+    await panel.locator('form', { has: page.locator('#tr-desk-aml') }).getByRole('button', { name: 'Save' }).click();
+    await panel.locator('.tr-desk-saved').waitFor();
+    ok(/passed Nov 2, 2026, good until Nov 2, 2028/.test(await panel.innerText()), 'the desk adds Pat’s AML date: good for 2 years');
+    await shot(page, `${SHOTS}/10-desk-surelc-aml.png`);
+    ok(errorsOk(page), 'no errors');
+    await page.close();
+    // Sam (licensed): the AML step, with Dana's SureLC link
+    db.surelc_links = [{ user_id: DANA.id, url: LINK }];
+    page = await open(SAM, { db });
+    await page.goto(url + '/contracting');
+    await page.locator('.tr-lic-aml').waitFor({ timeout: 15000 });
+    const titles = (await page.locator('.tr-lic-title').allInnerTexts()).map(t => t.replace(/\s*\(done\)$/, ''));
+    ok(titles[5] === 'Take your AML course' && titles[6] === 'Submit your contracting profile', 'after the NPN: the AML course, then the contracting profile: ' + titles.join(' | '));
+    const step = page.locator('.tr-lic-step', { hasText: 'Take your AML course' });
+    ok(await step.getByRole('link', { name: 'Open SureLC' }).getAttribute('href') === LINK, 'Open SureLC uses Dana’s link');
+    ok(await step.getByRole('link', { name: 'Take the AML course' }).getAttribute('href') === 'https://aml.surancebay.com/', 'and SuranceBay’s free AML course');
+    await step.getByLabel('Date you passed the AML course').fill('2026-12-01');
+    await step.getByRole('button', { name: 'I passed' }).click();
+    await page.waitForTimeout(600);
+    ok(await page.evaluate(id => (window.__PL.db.licensing_progress.find(r => r.user_id === id) || {}).aml_completed_on, SAM.id) === '2026-12-01', 'Sam’s AML date saved');
+    ok(/Passed Dec 1, 2026\. Most carriers want it retaken every 2 years, so by Dec 1, 2028\./.test(await step.innerText()), 'good until Dec 1, 2028');
+    const sub = page.locator('.tr-lic-step', { hasText: 'Submit your contracting profile' });
+    ok(await sub.getByRole('link', { name: 'Open SureLC' }).getAttribute('href') === LINK && await sub.getByRole('button', { name: 'I submitted it' }).count() === 1, 'next: the profile, with Open SureLC');
+    await shot(page, `${SHOTS}/11-agent-aml.png`, { fullPage: true });
+    ok(errorsOk(page), 'no errors');
+    await page.close();
+    // With no link above them: ask the upline
+    db.surelc_links = [];
+    db.licensing_progress = db.licensing_progress.filter(r => r.user_id !== SAM.id);
+    page = await open(SAM, { db });
+    await page.goto(url + '/contracting');
+    await page.locator('.tr-lic-aml').waitFor({ timeout: 15000 });
+    ok(/Ask your upline for your team's SureLC link/.test(await page.locator('.tr-lic-step', { hasText: 'Take your AML course' }).innerText())
+      && await page.getByRole('link', { name: 'Open SureLC' }).count() === 0, 'no link above them: ask the upline');
     await page.close();
   }
 

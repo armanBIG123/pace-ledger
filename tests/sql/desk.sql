@@ -142,3 +142,37 @@ select pg_temp.expect_error($$select * from public.carrier_terms$$, 'permission 
 select pg_temp.expect_error($$select public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"office_status":"Approved"}')$$, 'not_allowed');
 select pg_temp.expect_error($$select public.pl_desk_row('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2')$$, 'permission denied');
 select pg_temp.check((select count(*) = 1 and min(ein) = '12-3456789' from public.agent_business), 'Avery reads his own corporation and EIN');
+
+\echo == 8 SureLC links and the AML course
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.expect_error($$select public.pl_desk_update('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', '{"surelc_link":"https://evil.example.com/surancebay.com/x"}')$$, 'bad_surelc_link');
+select pg_temp.expect_error($$select public.pl_desk_update('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', '{"surelc_link":"http://surelc.surancebay.com/producer/#/signup?id=1"}')$$, 'bad_surelc_link');
+select pg_temp.expect_error($$select public.pl_desk_update('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', '{"surelc_link":"https://surancebay.com.evil.io/x"}')$$, 'bad_surelc_link');
+select pg_temp.check((select r ->> 'surelc_link' = 'https://surelc.surancebay.com/producer/#/signup?gaId=1234' and r -> 'surelc' ->> 'from_name' = 'Fran Lake'
+  from public.pl_desk_update('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', '{"surelc_link":" https://surelc.surancebay.com/producer/#/signup?gaId=1234 "}') r), 'the desk sets Fran''s team link');
+select pg_temp.check((select e -> 'surelc' ->> 'from_name' = 'Fran Lake' and e ->> 'surelc_link' is null from jsonb_array_elements(public.pl_desk_board(:'fides')) e where e ->> 'name' = 'Avery Stone'), 'Avery (under Fran) gets Fran''s link');
+select public.pl_desk_update('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{"surelc_link":"https://surelc.surancebay.com/producer/#/signup?gaId=999"}');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where target_name = 'Fran Lake' and details like 'SureLC link set: https://surelc.surancebay.com/%'), 'logged');
+set role authenticated;
+-- what agents get
+select pg_temp.as_user('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2');
+select pg_temp.check((public.pl_my_surelc_link() ->> 'url') = 'https://surelc.surancebay.com/producer/#/signup?gaId=1234', 'Avery opens SureLC with Fran''s link');
+select pg_temp.expect_error($$select * from public.surelc_links$$, 'permission denied');
+select pg_temp.expect_error($$select public.pl_surelc_link_for('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3')$$, 'permission denied');
+select pg_temp.expect_error($$select public.pl_desk_update('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '{"surelc_link":"https://surelc.surancebay.com/x"}')$$, 'not_allowed');
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+select pg_temp.check((public.pl_my_surelc_link() ->> 'url') like '%gaId=999', 'Jamie has a link of their own, so it wins');
+select pg_temp.as_user('22222222-2222-2222-2222-222222222222');
+select pg_temp.check(public.pl_my_surelc_link() is null, 'nobody above Jordan has one: none');
+-- AML
+select pg_temp.as_user('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2');
+insert into public.licensing_progress (user_id, aml_completed_on) values ('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '2026-12-01')
+  on conflict (user_id) do update set aml_completed_on = excluded.aml_completed_on;
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.check((select e -> 'progress' ->> 'aml_completed_on' from jsonb_array_elements(public.pl_desk_board(:'fides')) e where e ->> 'name' = 'Avery Stone') = '2026-12-01', 'Avery marks the AML course; the desk sees it');
+select pg_temp.expect_error($$select public.pl_desk_update('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{"aml_completed_on":"2099-01-01"}')$$, 'bad_aml_date');
+select pg_temp.check((public.pl_desk_update('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{"aml_completed_on":"2025-06-02"}') -> 'progress' ->> 'aml_completed_on') = '2025-06-02', 'the desk fixes Jamie''s AML date');
+select pg_temp.check((public.pl_desk_update('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', '{"surelc_link":""}') ->> 'surelc_link') is null, 'Fran''s link removed');
+select pg_temp.as_user('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2');
+select pg_temp.check(public.pl_my_surelc_link() is null, 'and Avery has none now');

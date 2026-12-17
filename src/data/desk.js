@@ -16,6 +16,8 @@ const SAY = [
   [/bad_level/, 'A level is up to 40 characters.'],
   [/bad_office_status/, 'An office status is up to 80 characters.'],
   [/not_offered/, "Your solar system doesn't use this."],
+  [/bad_surelc_link/, 'Paste the SureLC link that starts with https:// and is on surancebay.com.'],
+  [/bad_aml_date/, "That AML date can't be in the future."],
 ];
 const fail = error => {
   if (missing(error)) return { ok: false, error: NEEDS_UPDATE };
@@ -36,7 +38,8 @@ export async function setDeskCarrier(userId, carrier, status, number = null, not
   const { data, error } = await supabase.rpc('pl_desk_carrier', { p_user: userId, p_carrier: carrier, p_status: status, p_number: number, p_note: note });
   return error ? fail(error) : { ok: true, row: data };
 }
-// changes: any of { npn, profile_submitted_on, note, corp_name, ein }.
+// changes: any of { npn, profile_submitted_on, note, corp_name, ein,
+// aml_completed_on, surelc_link } (20261219170000_surelc_links_aml.sql).
 export async function updateDeskAgent(userId, changes) {
   const { data, error } = await supabase.rpc('pl_desk_update', { p_user: userId, p_changes: changes });
   return error ? fail(error) : { ok: true, row: data };
@@ -66,4 +69,13 @@ export async function fetchMyCarrierRequests(userId) {
   const { data, error } = await supabase.from('carrier_requests').select('carrier, status, note, updated_at').eq('user_id', userId);
   if (error) { if (!missing(error)) console.error(error); return {}; }
   return Object.fromEntries((data || []).map(r => [r.carrier, { status: r.status, note: r.note, at: r.updated_at }]));
+}
+
+// The SureLC link the signed-in agent opens SureLC with: their own leader's
+// (the nearest upline the contracting team set one for), so they're coded to
+// the right hierarchy. { url, from_name } or null.
+export async function fetchMySureLcLink() {
+  const { data, error } = await supabase.rpc('pl_my_surelc_link');
+  if (error) { if (!missing(error)) console.error(error); return null; }
+  return data && data.url ? data : null;
 }

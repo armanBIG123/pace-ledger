@@ -1,7 +1,7 @@
 // Pieces of Growth (My work → Growth): your level and path, progress to the next level, the promotion ladder, licensing tracker and incentives.
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Eye, EyeOff, Pencil } from 'lucide-react';
-import { addBusinessDays, carrierNumbersOf, carriersFor, contractingInApp, daysBetween, examWhen, fetchLicensingProgress, licensingStatus, saveLicensingProgress, US_STATES, WRITING_NUMBER_BUSINESS_DAYS } from '../licensing.js';
+import { addBusinessDays, AML_COURSE_URL, amlStatus, carrierNumbersOf, carriersFor, contractingInApp, ownContractingOf, daysBetween, examWhen, fetchLicensingProgress, licensingStatus, saveLicensingProgress, US_STATES, WRITING_NUMBER_BUSINESS_DAYS } from '../licensing.js';
 import { computeDownline, computeReadiness, computeTierProgress, HIERARCHY_TIER_WINDOW_LABELS, HIERARCHY_TIERS, isLicensed, nextTierAfter } from '../hierarchy.js';
 import { fmtShortDate, todayStr, weekStartOf } from '../lib/dates.js';
 import { DATE_SET_OPTIONS, getStatus, WEEKLY_TOTAL_TARGET } from '../lib/pace.js';
@@ -18,7 +18,7 @@ import { askConfirm } from '../components/confirm.jsx';
 import { contractingWords, withdrawContractingInfo } from '../data/contracting.js';
 import { agentStage, earlierContracting, fmtDay, fmtWhen } from '../lib/contracting.js';
 import { creditRows } from '../lib/credit.js';
-import { fetchMyBusiness, fetchMyCarrierRequests, formatEin, maskEin, saveMyBusiness } from '../data/desk.js';
+import { fetchMyBusiness, fetchMyCarrierRequests, fetchMySureLcLink, formatEin, maskEin, saveMyBusiness } from '../data/desk.js';
 
 // The career ladder: one rung per tier, top of the ladder first. Rungs
 // already reached are marked done, your current one is highlighted, and the
@@ -233,6 +233,9 @@ function CarrierChecklist({ carriers, userId }) {
   );
 }
 
+// "Dec 1, 2026"
+const fmtYear = d => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+
 export function LicensingTracker({ user, profile }) {
   const inApp = contractingInApp();
   const [ct, reloadCt] = useMyContracting(user, inApp);
@@ -240,6 +243,11 @@ export function LicensingTracker({ user, profile }) {
   const [progress, setProgress] = useState(undefined);
   const [provider, setProvider] = useState('');
   const [examDate, setExamDate] = useState('');
+  const [amlDate, setAmlDate] = useState('');
+  // Fides and EFS: the SureLC link from their leader (undefined while loading).
+  const own = ownContractingOf(profile);
+  const [surelc, setSurelc] = useState(undefined);
+  useEffect(() => { if (own) fetchMySureLcLink().then(setSurelc); }, [own, user.id]);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const loadProgress = useCallback(() => fetchLicensingProgress(user.id).then(r => {
@@ -279,7 +287,12 @@ export function LicensingTracker({ user, profile }) {
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   const derived = k => ((k === 'course' || k === 'courseDone' || k === 'examBooked' || k === 'examPassed') && (st.done.npn || st.licensed))
-    || ((k === 'insuracloud' || k === 'profileSubmitted') && (st.licensed || inApp));
+    || ((k === 'insuracloud' || k === 'profileSubmitted') && (st.licensed || inApp))
+    || (k === 'aml' && !p.aml_completed_on);
+  const aml = amlStatus(p.aml_completed_on);
+  const sureLcButton = (cls = 'tr-btn-ghost') => (surelc
+    ? <a className={`tr-btn ${cls} tr-btn-sm`} href={surelc.url} target="_blank" rel="noopener noreferrer">Open SureLC</a> : null);
+  const noLink = surelc === null ? <> Ask your upline for your team's SureLC link: the contracting team hasn't added one yet.</> : null;
   // Contracting in PaceLedger: where they are, from what they've actually done.
   const kase = (ct && ct.kase) || {};
   const signedAgreement = inApp ? (ct.agreements || []).find(a => a.status === 'completed') : null;
@@ -356,6 +369,14 @@ export function LicensingTracker({ user, profile }) {
           : <span>Mark it here as soon as you get your result.</span>;
       case 'npn':
         return st.done.npn ? <span>On file</span> : <span>Your state sends this once your license is issued. Add it in the form below.</span>;
+      case 'aml':
+        if (p.aml_completed_on) {
+          return aml.state === 'ok'
+            ? <span>Passed {fmtYear(p.aml_completed_on)}. Most carriers want it retaken every 2 years, so by {fmtYear(aml.until)}.</span>
+            : <span><strong>Time to retake it.</strong> You passed it {fmtYear(p.aml_completed_on)}, and most carriers want it every 2 years ({aml.state === 'expired' ? 'it ran out' : 'it runs out'} {fmtYear(aml.until)}). Add the new date when you pass.</span>;
+        }
+        if (st.done.aml) return <span>Done. Add the date you passed it so the contracting team can keep track.</span>;
+        return <span>Carriers need it before they'll appoint you. It's free with SuranceBay: open SureLC with your team's link and set up your profile, then take the AML course. Your certificate goes into SureLC by itself; add the date you pass here.{noLink}</span>;
       case 'insuracloud':
         return st.done.insuracloud
           ? <span>{p.contracting_sent_on ? `Sent ${fmtShortDate(p.contracting_sent_on)}` : 'Done'}</span>
@@ -363,7 +384,7 @@ export function LicensingTracker({ user, profile }) {
       case 'profileSubmitted':
         return st.done.profileSubmitted
           ? <span>{p.profile_submitted_on ? `Submitted ${fmtShortDate(p.profile_submitted_on)}` : 'Done'}</span>
-          : st.ownContracting ? <span>Once you have your NPN, fill out your contracting profile and submit it. Then tap below.</span>
+          : st.ownContracting ? <span>Finish your contracting profile in SureLC (with your team's link, so you're under the right agency) and submit it. Then tap below.{noLink}</span>
           : <span>Open the contracting link, fill in your profile and submit it.</span>;
       case 'appointed':
         if (st.carriers) return <CarrierChecklist carriers={st.carriers} userId={user && user.id} />;
@@ -376,6 +397,18 @@ export function LicensingTracker({ user, profile }) {
   function action(step, isNext) {
     const k = step.key;
     if (inApp && (k === 'insuracloud' || k === 'profileSubmitted')) return contractingAction(k, isNext);
+    // The AML course: the two SuranceBay links and the date they passed (again
+    // when it's due, or to add the date when it was done some other way).
+    if (k === 'aml' && ((!st.done.aml && isNext) || (st.done.aml && (!p.aml_completed_on || aml.state !== 'ok')))) {
+      return (
+        <div className="tr-lic-inline tr-lic-aml">
+          {sureLcButton()}
+          <a className="tr-btn tr-btn-ghost tr-btn-sm" href={AML_COURSE_URL} target="_blank" rel="noopener noreferrer">Take the AML course</a>
+          <input type="date" value={amlDate} max={today} onChange={e => setAmlDate(e.target.value)} aria-label="Date you passed the AML course" />
+          <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={!amlDate || amlDate > today || busy === k} onClick={() => save(k, { aml_completed_on: amlDate })}>I passed</button>
+        </div>
+      );
+    }
     if (st.done[k]) {
       // Only the latest finished step can be undone (to fix a mis-tap).
       if (derived(k) || k === 'npn' || k === 'appointed' || st.steps.indexOf(step) !== st.nextIndex - 1) return null;
@@ -384,6 +417,7 @@ export function LicensingTracker({ user, profile }) {
         courseDone: { course_completed_on: null },
         examBooked: { exam_on: null },
         examPassed: { exam_passed_on: null },
+        aml: { aml_completed_on: null },
         insuracloud: { contracting_sent_on: null },
         profileSubmitted: { profile_submitted_on: null },
       }[k];
@@ -418,7 +452,12 @@ export function LicensingTracker({ user, profile }) {
       case 'insuracloud':
         return <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" disabled={busy === k} onClick={() => save(k, { contracting_sent_on: today })}>I got the link</button>;
       case 'profileSubmitted':
-        return <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === k} onClick={() => save(k, { profile_submitted_on: today, contracting_sent_on: p.contracting_sent_on || today })}>I submitted it</button>;
+        return (
+          <div className="tr-lic-inline">
+            {st.ownContracting ? sureLcButton() : null}
+            <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" disabled={busy === k} onClick={() => save(k, { profile_submitted_on: today, contracting_sent_on: p.contracting_sent_on || today })}>I submitted it</button>
+          </div>
+        );
       case 'npn':
         return <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={scrollToNumbers}>Add it below</button>;
       case 'appointed':
