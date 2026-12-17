@@ -56,3 +56,6 @@ verify_jwt = false
 
 [functions.website-application]
 verify_jwt = false
+
+[functions.desk-import]
+verify_jwt = false

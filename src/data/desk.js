@@ -1,6 +1,7 @@
 // The Contracting desk (supabase/migrations/20261214170000_contracting_desk.sql):
 // a solar system's agents, their licensing and where each carrier stands.
 import { supabase } from '../supabaseClient.js';
+import { isNativeApp, PUBLIC_SITE_URL } from '../native.js';
 
 const missing = error => !!error && (error.code === 'PGRST202' || error.code === '42883' || error.code === '42P01' || /could not find|does not exist/i.test(error.message || ''));
 const NEEDS_UPDATE = 'The Contracting desk needs the latest database update. Ask Claude to check the migrations ran.';
@@ -113,4 +114,35 @@ export async function fetchMySureLcLink() {
   const { data, error } = await supabase.rpc('pl_my_surelc_link');
   if (error) { if (!missing(error)) console.error(error); return null; }
   return data && data.url ? data : null;
+}
+
+// Agents the desk set up who haven't signed in to PaceLedger yet:
+// { userId: true } (20261223170000_desk_signins.sql).
+export async function fetchNotSignedIn(systemId) {
+  const { data, error } = await supabase.rpc('pl_desk_not_signed_in', { p_system: systemId });
+  if (error) { if (!missing(error)) console.error(error); return {}; }
+  return data && typeof data === 'object' ? data : {};
+}
+// Emails them a link to set their password and sign in (Supabase's
+// password reset email).
+export async function sendSignInLink(email) {
+  const { error } = await supabase.auth.resetPasswordForEmail(String(email || '').trim().toLowerCase(), {
+    redirectTo: isNativeApp() ? PUBLIC_SITE_URL : window.location.origin,
+  });
+  return error ? { ok: false, error: /rate|seconds/i.test(error.message || '') ? 'A link was just sent. Wait a minute before sending another.' : "Couldn't send the link. Try again." } : { ok: true };
+}
+// Import agents (lib/deskImport.js → supabase/functions/desk-import), 25 at
+// a time. onProgress(done, total). → { results: [{ name, email, result, reason, warnings }] }
+export async function importDeskAgents(systemId, agents, { dryRun = false, onProgress = () => {} } = {}) {
+  const results = [];
+  for (let i = 0; i < agents.length; i += 25) {
+    const { data, error } = await supabase.functions.invoke('desk-import', { body: { systemId, agents: agents.slice(i, i + 25), dryRun } });
+    if (error || !data || !Array.isArray(data.results)) {
+      const left = agents.slice(i).map(a => ({ name: a.name, email: a.email, result: 'skipped', reason: error && /not_allowed|403/.test(String(error.message || error.context?.status)) ? "you don't have this solar system's desk" : "the import didn't reach the server; try again", warnings: [] }));
+      return { results: [...results, ...left] };
+    }
+    results.push(...data.results);
+    onProgress(Math.min(i + 25, agents.length), agents.length);
+  }
+  return { results };
 }

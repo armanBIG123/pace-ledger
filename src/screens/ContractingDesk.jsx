@@ -5,16 +5,20 @@
 // office-only status; the contracted date and commission level change
 // requests, with when each carrier allows one; the team's own note; the AML
 // course date; a leader's SureLC link, which everyone under them opens SureLC
-// with). Agents see their carriers' statuses on their Contracting tab, never
+// with). Import agents brings in a contracting spreadsheet, setting up
+// accounts for agents who haven't signed up yet (they show "Hasn't signed
+// in", with Send sign-in link). Agents see their carriers' statuses on their Contracting tab, never
 // the office-only fields. Super admins pick the solar system.
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Clock, Download, ExternalLink, Eye, EyeOff, Lock, Mail, MessageSquare, Pencil, Phone, Plus, RefreshCw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Check, Clock, Download, ExternalLink, Eye, EyeOff, Lock, Mail, MessageSquare, Pencil, Phone, Plus, RefreshCw, Search, Send, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
 import { Modal, PageHead } from '../components/ui.jsx';
 import { isGalaxyAdmin } from '../lib/roles.js';
 import { amlStatus, licensingStatus } from '../licensing.js';
 import { fmtPhone } from '../lib/phone.js';
 import { downloadCSV } from '../lib/format.js';
-import { fetchDeskBoard, fetchDeskRules, formatEin, maskEin, saveLevelChange, setDeskCarrier, setDeskLicensing, setDeskRule, setDeskTerms, updateDeskAgent } from '../data/desk.js';
+import { fetchDeskBoard, fetchDeskRules, fetchNotSignedIn, formatEin, importDeskAgents, maskEin, saveLevelChange, sendSignInLink, setDeskCarrier, setDeskLicensing, setDeskRule, setDeskTerms, updateDeskAgent } from '../data/desk.js';
+import { parseCsv } from '../lib/leads.js';
+import { rowsToDeskAgents } from '../lib/deskImport.js';
 import { DEFAULT_MONTHS, LEVEL_STATUS, OPEN_LEVEL_STATUSES, levelChangeEligibility } from '../lib/levelChange.js';
 
 const STATUS = {
@@ -93,12 +97,15 @@ export function DeskBody({ user }) {
   const [openId, setOpenId] = useState(null);
   const [rules, setRules] = useState({});
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [notIn, setNotIn] = useState({});
 
   const load = () => {
     if (!systemId) return;
     setRows(null); setError('');
     fetchDeskBoard(systemId).then(r => { if (r.error) setError(r.error); else setRows(r.rows); });
     fetchDeskRules(systemId).then(setRules);
+    fetchNotSignedIn(systemId).then(setNotIn);
   };
   useEffect(load, [systemId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -143,6 +150,7 @@ export function DeskBody({ user }) {
         <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={load}><RefreshCw size={14} aria-hidden="true" /> Refresh</button>
         <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => setRulesOpen(true)} disabled={!system}><SlidersHorizontal size={14} aria-hidden="true" /> Carrier rules</button>
         <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={exportCsv} disabled={!agents.length}><Download size={14} aria-hidden="true" /> Export</button>
+        <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" onClick={() => setImporting(true)} disabled={!system}><Upload size={14} aria-hidden="true" /> Import agents</button>
       </PageHead>
       {galaxy && systems.length > 1 ? (
         <div className="tr-seg tr-desk-systems" role="tablist" aria-label="Solar system">
@@ -171,7 +179,7 @@ export function DeskBody({ user }) {
                   <button type="button" className="tr-desk-row" onClick={() => setOpenId(a.id)} aria-label={`${a.name}: ${STAGE_WORDS[a.stage]}, ${a.appointed} of ${a.total} carriers`}>
                     <span className="tr-desk-who">
                       <strong>{a.name}</strong>
-                      <small>{a.corp_name ? `${a.corp_name} · ` : ''}{a.manager ? `Under ${a.manager}` : 'No upline'} · joined {day(a.joined)}{a.stalled ? ' · ' : ''}{a.stalled ? <em>quiet {daysSince(a.touched)} days</em> : null}{a.amlFlag ? ' · ' : ''}{a.amlFlag ? <em className="tr-desk-aml-flag">{AML_WORDS[a.aml.state]}</em> : null}{a.openChanges ? ' · ' : ''}{a.openChanges ? <em className="tr-desk-level-flag">{a.openChanges === 1 ? '1 level change open' : `${a.openChanges} level changes open`}</em> : null}</small>
+                      <small>{a.corp_name ? `${a.corp_name} · ` : ''}{a.manager ? `Under ${a.manager}` : 'No upline'} · {notIn[a.id] ? <em className="tr-desk-notin">hasn't signed in</em> : `joined ${day(a.joined)}`}{a.stalled ? ' · ' : ''}{a.stalled ? <em>quiet {daysSince(a.touched)} days</em> : null}{a.amlFlag ? ' · ' : ''}{a.amlFlag ? <em className="tr-desk-aml-flag">{AML_WORDS[a.aml.state]}</em> : null}{a.openChanges ? ' · ' : ''}{a.openChanges ? <em className="tr-desk-level-flag">{a.openChanges === 1 ? '1 level change open' : `${a.openChanges} level changes open`}</em> : null}</small>
                     </span>
                     <span className={`tr-desk-stage tr-desk-stage-${a.stage}`}>{STAGE_WORDS[a.stage]}<small>{a.status.doneCount} of {a.status.total} steps</small></span>
                     <span className="tr-desk-carriers">
@@ -191,7 +199,8 @@ export function DeskBody({ user }) {
           </p>
         </>
       )}
-      {open ? <AgentPanel agent={open} onClose={() => setOpenId(null)} onSaved={replace} onTeamChanged={refresh} /> : null}
+      {open ? <AgentPanel agent={open} notSignedIn={!!notIn[open.id]} onClose={() => setOpenId(null)} onSaved={replace} onTeamChanged={refresh} /> : null}
+      {importing && system ? <ImportPanel system={system} onClose={() => setImporting(false)} onDone={() => { setImporting(false); load(); }} /> : null}
       {rulesOpen && system ? <RulesPanel system={system} rules={rules} onSaved={setRules} onClose={() => setRulesOpen(false)} /> : null}
     </div>
   );
@@ -199,7 +208,7 @@ export function DeskBody({ user }) {
 
 // One agent: contact, licensing, NPN, profile submitted, the team's note,
 // and each carrier.
-function AgentPanel({ agent: a, onClose, onSaved, onTeamChanged }) {
+function AgentPanel({ agent: a, notSignedIn, onClose, onSaved, onTeamChanged }) {
   const [npn, setNpn] = useState(a.npn || '');
   const [corp, setCorp] = useState(a.corp_name || '');
   const [note, setNote] = useState(a.note || '');
@@ -232,6 +241,7 @@ function AgentPanel({ agent: a, onClose, onSaved, onTeamChanged }) {
         {a.email ? <a className="tr-btn tr-btn-ghost tr-btn-sm" href={`mailto:${a.email}`}><Mail size={14} aria-hidden="true" /> {a.email}</a> : null}
         {!a.phone && !a.email ? <span className="tr-empty">No phone or email on file.</span> : null}
       </div>
+      {notSignedIn ? <SignInNudge email={a.email} /> : null}
 
       <h4 className="tr-h4">Licensing</h4>
       <ol className="tr-desk-steps">
@@ -534,6 +544,90 @@ function RulesPanel({ system, rules, onSaved, onClose }) {
         ))}
       </ul>
       {msg ? <p className={msg.bad ? 'tr-error' : 'tr-desk-saved'} role={msg.bad ? 'alert' : 'status'}>{msg.text}</p> : null}
+    </Modal>
+  );
+}
+
+// An agent the desk set up who hasn't signed in yet: email them a link to
+// set their password. (They can also use "Forgot password?" with this email.)
+function SignInNudge({ email }) {
+  const [state, setState] = useState(null); // null | 'sending' | { ok, text }
+  async function send() {
+    setState('sending');
+    const res = await sendSignInLink(email);
+    setState({ ok: res.ok, text: res.ok ? `Sent to ${email}. The link lets them set a password and sign in.` : res.error });
+  }
+  return (
+    <div className="tr-desk-notin-card">
+      <p><strong>Hasn't signed in to PaceLedger yet.</strong> Their account is set up with {email || 'their email'}; they set a password with a sign-in link, or with "Forgot password?" on the sign-in page.</p>
+      {email ? <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={send} disabled={state === 'sending'}><Send size={14} aria-hidden="true" /> {state === 'sending' ? 'Sending…' : 'Send sign-in link'}</button> : null}
+      {state && state !== 'sending' ? <p className={state.ok ? 'tr-desk-ok' : 'tr-error'} role="status">{state.text}</p> : null}
+    </div>
+  );
+}
+
+// Import agents from a contracting spreadsheet (CSV): one row per agent per
+// carrier. Shows what it found first, then sets everyone up.
+function ImportPanel({ system, onClose, onDone }) {
+  const [parsed, setParsed] = useState(null); // { agents, problems }
+  const [fileName, setFileName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(null);
+  const [results, setResults] = useState(null);
+  const [err, setErr] = useState('');
+  async function pick(e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    setErr(''); setResults(null); setFileName(f.name);
+    if (f.size > 5 * 1024 * 1024) { setErr('That file is too big. Save the sheet as CSV (under 5 MB).'); return; }
+    const rows = parseCsv(await f.text());
+    const out = rowsToDeskAgents(rows, system.writing_carriers || []);
+    if (!out.agents.length) { setErr(out.problems[0] || 'No agents found. The first row needs column names, like Name, Email, NPN, Carrier.'); setParsed(null); return; }
+    setParsed(out);
+  }
+  async function run() {
+    setBusy(true); setErr('');
+    const res = await importDeskAgents(system.id, parsed.agents, { onProgress: (d, t) => setProgress(`${d} of ${t}`) });
+    setBusy(false); setProgress(null); setResults(res.results);
+  }
+  const withEmail = parsed ? parsed.agents.filter(a => a.email).length : 0;
+  const lines = parsed ? parsed.agents.reduce((n, a) => n + a.carriers.length, 0) : 0;
+  const count = k => (results || []).filter(r => r.result === k).length;
+  return (
+    <Modal onClose={busy ? () => {} : onClose} labelledBy="tr-desk-import-h" className="tr-desk-agent">
+      <div className="tr-row-head">
+        <h3 className="tr-h3" id="tr-desk-import-h" style={{ margin: 0 }}>Import agents into {system.name}</h3>
+        <button type="button" className="tr-icon-btn" onClick={onClose} disabled={busy} aria-label="Close"><X size={16} /></button>
+      </div>
+      {!results ? (
+        <>
+          <p className="tr-subtitle">A contracting sheet saved as CSV, one row per agent per carrier, with columns like Name, Email, NPN, Phone, Upline, Corporation, EIN, Submitted, Carrier, Status, Writing number, Level, %. The desk's Export works too.</p>
+          <p className="tr-subtitle">Agents already on PaceLedger get their desk details filled in. Anyone else gets an account set up with their email, with no email sent yet; they show here as "hasn't signed in" until they set a password.</p>
+          <label className="tr-btn tr-btn-ghost tr-btn-sm tr-desk-file"><Upload size={14} aria-hidden="true" /> {fileName || 'Choose the CSV file'}<input type="file" accept=".csv,text/csv" onChange={pick} hidden /></label>
+          {parsed ? (
+            <div className="tr-desk-import-sum">
+              <p><strong>{parsed.agents.length} agents</strong>, {lines} carrier lines. {withEmail} have an email{withEmail < parsed.agents.length ? `; ${parsed.agents.length - withEmail} without one will be skipped` : ''}.</p>
+              {parsed.problems.length ? <details><summary>{parsed.problems.length} to check</summary><ul>{parsed.problems.map((p, i) => <li key={i}>{p}</li>)}</ul></details> : null}
+            </div>
+          ) : null}
+          {err ? <p className="tr-error" role="alert">{err}</p> : null}
+          <div className="tr-form-actions">
+            <button type="button" className="tr-btn tr-btn-ghost" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="button" className="tr-btn tr-btn-brass" onClick={run} disabled={!parsed || !withEmail || busy}>{busy ? `Importing ${progress || '…'}` : `Import ${withEmail} agents`}</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="tr-desk-ok" role="status">{count('added')} set up, {count('updated')} updated, {count('skipped')} skipped.</p>
+          <ul className="tr-desk-import-results">
+            {results.map((r, i) => (
+              <li key={i}><strong>{r.name}</strong> <span className={`tr-desk-import-${r.result}`}>{r.result === 'added' ? 'set up' : r.result}</span>
+                {r.reason ? ` · ${r.reason}` : ''}{r.warnings && r.warnings.length ? ` · ${r.warnings.join('; ')}` : ''}</li>
+            ))}
+          </ul>
+          <div className="tr-form-actions"><button type="button" className="tr-btn tr-btn-brass" onClick={onDone}>Done</button></div>
+        </>
+      )}
     </Modal>
   );
 }
