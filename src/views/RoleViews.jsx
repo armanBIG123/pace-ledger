@@ -246,15 +246,18 @@ function toolsLayout(user) {
   const all = isAdmin(user)
     ? adminTabs.filter(t => tools.team !== false || !TEAM_TABS.some(x => x.id === t.id))
     : tools.team !== false ? TEAM_TABS : [];
-  // Fides (groups that set their own guidelines): one Team tab (production)
-  // and the Org Chart; no Overview, Team Prospecting, Team Pace or Profiles.
+  // Fides (groups that set their own guidelines): Team (production),
+  // Recruiting (Team Pace's Recruits and Licensing) and the Org Chart; no
+  // Overview, Team Prospecting or Profiles.
   const team = tools.guides
-    ? all.filter(t => !FIDES_HIDDEN_TEAM_TABS.includes(t.id)).map(t => (t.id === 'production' ? { ...t, label: 'Team', short: 'Team' } : t))
+    ? all.filter(t => !FIDES_HIDDEN_TEAM_TABS.includes(t.id)).map(t => FIDES_TEAM_LABELS[t.id] ? { ...t, ...FIDES_TEAM_LABELS[t.id] } : t)
+      .sort((a, b) => (a.id === 'production' ? -1 : b.id === 'production' ? 1 : 0))
     : all;
   const kinds = ['invite', ...(tools.clients !== false ? ['appointment', 'prospect', 'outcome', 'intake'] : []), ...(tools.today !== false ? ['challenge'] : [])];
   return { tools, mine, team, kinds, appts: tools.clients !== false || tools.calendar !== false };
 }
-const FIDES_HIDDEN_TEAM_TABS = ['teamhome', 'teamsystems', 'pace', 'profiles'];
+const FIDES_HIDDEN_TEAM_TABS = ['teamhome', 'teamsystems', 'profiles'];
+const FIDES_TEAM_LABELS = { production: { label: 'Team', short: 'Team' }, pace: { label: 'Recruiting', short: 'Recruiting' } };
 const idsOf = (...lists) => new Set(lists.flat().map(t => t.id).concat('chat'));
 
 // Appointment reminders on the phone (Clients or Calendar on).

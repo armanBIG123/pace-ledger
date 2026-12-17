@@ -191,11 +191,15 @@ try {
     await page.goto(url + '/team');
     await page.waitForTimeout(800);
     const nav = (await page.locator('header').innerText()).replace(/\s+/g, ' ');
-    ok(/\bTeam\b/.test(nav) && /Org Chart/.test(nav) && /Manage Team/.test(nav) && /Client Forms/.test(nav), 'Team, Org Chart, Client Forms, Manage Team: ' + nav);
+    ok(/\bTeam\b/.test(nav) && /Recruiting/.test(nav) && /Org Chart/.test(nav) && /Manage Team/.test(nav) && /Client Forms/.test(nav), 'Team, Recruiting, Org Chart, Client Forms, Manage Team: ' + nav);
     ok(!/Overview|Team Prospecting|Team Pace|Track Production|Profiles/.test(nav), 'no Overview, Team Prospecting, Team Pace or Profiles');
     await page.goto(url + '/team/pace');
+    await page.locator('.tr-appts-sidebar').waitFor({ timeout: 15000 });
+    const views = (await page.locator('.tr-appts-sidebar').innerText()).replace(/\s+/g, ' ').trim();
+    ok(views === 'Recruits Licensing', 'Recruiting: just Recruits and Licensing: ' + views);
+    await page.goto(url + '/team/prospecting');
     await page.waitForTimeout(800);
-    ok(new URL(page.url()).pathname !== '/team/pace', 'an old Team Pace link goes elsewhere: ' + new URL(page.url()).pathname);
+    ok(new URL(page.url()).pathname !== '/team/prospecting', 'an old Team Prospecting link goes elsewhere: ' + new URL(page.url()).pathname);
     ok(errorsOk(page), 'no errors');
     await page.close();
   }
