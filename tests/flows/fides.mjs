@@ -518,7 +518,8 @@ try {
     await panel.locator('.tr-desk-pick-quick').getByRole('button', { name: 'Clear' }).click();
     ok(await panel.getByRole('button', { name: 'Save carriers' }).isDisabled(), 'none picked: can’t save');
     for (const c of ['AFLAC', 'Corebridge', 'Mountain Life']) await panel.locator('.tr-desk-pick-list label', { hasText: c }).click();
-    ok(/CICA has a status, writing number or terms on file\./.test(await panel.locator('.tr-desk-pick-warn').innerText()), 'turning off CICA (declined): it stays saved, just hidden');
+    const warn = await panel.locator('.tr-desk-pick-warn').innerText();
+    ok(/CICA/.test(warn) && /on file\. (It stays|They stay) saved, just hidden/.test(warn), 'turning off CICA (declined): it stays saved, just hidden: ' + warn);
     await panel.getByRole('button', { name: 'Save carriers' }).click();
     await panel.locator('.tr-desk-pick-sum').waitFor();
     ok(/Has 3 of 6 carriers: AFLAC, Corebridge, Mountain Life\./.test(await panel.locator('.tr-desk-pick-sum').innerText()), 'Pat: 3 of 6, named');
@@ -528,7 +529,7 @@ try {
     await shot(page, `${SHOTS}/04d-desk-carriers.png`);
     await page.getByRole('button', { name: 'Close' }).click();
     // Dana and everyone under her: the same 2
-    await page.locator('.tr-desk-row', { hasText: 'Dana Whitfield' }).click();
+    await page.locator('.tr-desk-row').filter({ has: page.locator('strong', { hasText: 'Dana Whitfield' }) }).click();
     await panel.getByRole('button', { name: 'Choose carriers' }).click();
     await panel.locator('.tr-desk-pick-quick').getByRole('button', { name: 'Clear' }).click();
     for (const c of ['AFLAC', 'Mountain Life']) await panel.locator('.tr-desk-pick-list label', { hasText: c }).click();
