@@ -18,6 +18,13 @@ const SAY = [
   [/not_offered/, "Your solar system doesn't use this."],
   [/bad_surelc_link/, 'Paste the SureLC link that starts with https:// and is on surancebay.com.'],
   [/bad_aml_date/, "That AML date can't be in the future."],
+  [/bad_contracted_on/, "That contracted date can't be in the future."],
+  [/bad_months/, 'Months is a whole number from 0 to 60.'],
+  [/to_level_required/, 'Type the level they want to move to.'],
+  [/bad_requested_on/, "The day it was requested can't be in the future."],
+  [/bad_decided_on/, "The day it was decided can't be before it was requested, or in the future."],
+  [/bad_requested_by/, 'Who asked is up to 80 characters.'],
+  [/no_level_change/, 'That level change request is gone. Refresh and try again.'],
 ];
 const fail = error => {
   if (missing(error)) return { ok: false, error: NEEDS_UPDATE };
@@ -27,7 +34,9 @@ const fail = error => {
 };
 
 // [{ id, name, email, role, joined, manager, phone, npn, corp_name, ein, numbers, progress, requests,
-//    terms: { carrier: { pct, level, office_status, at } }, note, note_at }]
+//    terms: { carrier: { pct, level, office_status, contracted_on, at } },
+//    level_changes: [{ id, carrier, requested_on, from_level, to_level, to_pct, requested_by, status, note, decided_on, at }],
+//    note, note_at }]
 export async function fetchDeskBoard(systemId) {
   const { data, error } = await supabase.rpc('pl_desk_board', { p_system: systemId });
   if (error) return { error: fail(error).error };
@@ -44,11 +53,30 @@ export async function updateDeskAgent(userId, changes) {
   const { data, error } = await supabase.rpc('pl_desk_update', { p_user: userId, p_changes: changes });
   return error ? fail(error) : { ok: true, row: data };
 }
-// One carrier's commission %, contract level and office-only status for an
-// agent (20261215180000_desk_agent_details.sql). terms: any of { pct, level,
-// office_status }; "" clears.
+// One carrier's commission %, contract level, office-only status and
+// contracted date for an agent (20261215180000_desk_agent_details.sql,
+// 20261220170000_contract_dates_level_changes.sql). terms: any of { pct,
+// level, office_status, contracted_on }; "" clears.
 export async function setDeskTerms(userId, carrier, terms) {
   const { data, error } = await supabase.rpc('pl_desk_terms', { p_user: userId, p_carrier: carrier, p_terms: terms });
+  return error ? fail(error) : { ok: true, row: data };
+}
+// Months each carrier wants an agent contracted before a level change:
+// { carrier: months } (20261220170000_contract_dates_level_changes.sql).
+export async function fetchDeskRules(systemId) {
+  const { data, error } = await supabase.rpc('pl_desk_rules', { p_system: systemId });
+  if (error) { if (!missing(error)) console.error(error); return {}; }
+  return data && typeof data === 'object' ? data : {};
+}
+// months: 0 to 60, or null for the usual 6.
+export async function setDeskRule(systemId, carrier, months) {
+  const { data, error } = await supabase.rpc('pl_desk_set_rule', { p_system: systemId, p_carrier: carrier, p_months: months });
+  return error ? fail(error) : { ok: true, rules: data };
+}
+// A level change request. New: { requested_on, from_level, to_level, to_pct,
+// requested_by, status, note }. With id: changes to it, or { id, delete: true }.
+export async function saveLevelChange(userId, carrier, change) {
+  const { data, error } = await supabase.rpc('pl_desk_level_change', { p_user: userId, p_carrier: carrier, p_change: change });
   return error ? fail(error) : { ok: true, row: data };
 }
 // The signed-in agent's own corporation name and EIN: { corp_name, ein }.

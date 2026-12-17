@@ -176,3 +176,68 @@ select pg_temp.check((public.pl_desk_update('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f
 select pg_temp.check((public.pl_desk_update('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', '{"surelc_link":""}') ->> 'surelc_link') is null, 'Fran''s link removed');
 select pg_temp.as_user('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2');
 select pg_temp.check(public.pl_my_surelc_link() is null, 'and Avery has none now');
+
+\echo == 9 contracted dates and level changes
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.expect_error($$select public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"contracted_on":"2099-01-01"}')$$, 'bad_contracted_on');
+select pg_temp.expect_error($$select public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"contracted_on":"June 1"}')$$, 'bad_contracted_on');
+select pg_temp.check((select r -> 'terms' -> 'AFLAC' ->> 'contracted_on' = (current_date - 30)::text and r -> 'terms' -> 'AFLAC' ->> 'pct' = '90'
+  from public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', jsonb_build_object('contracted_on', (current_date - 30)::text)) r), 'AFLAC contracted 30 days ago; the % stays');
+select pg_temp.check((select r -> 'terms' -> 'CICA' ->> 'contracted_on' = '2025-01-15' and r -> 'terms' -> 'CICA' ->> 'level' is null
+  from public.pl_desk_terms('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'CICA', '{"contracted_on":"2025-01-15"}') r), 'a contracted date on its own is enough to keep');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where details = 'CICA: contracted Jan 15, 2025'), 'logged');
+set role authenticated;
+-- months per carrier
+select pg_temp.check((select r ->> 'AFLAC' = '6' and r ->> 'CICA' = '6' from public.pl_desk_rules(:'fides') r), '6 months unless set');
+select pg_temp.expect_error(format('select public.pl_desk_set_rule(%L, %L, 99)', :'fides', 'AFLAC'), 'bad_months');
+select pg_temp.expect_error(format('select public.pl_desk_set_rule(%L, %L, 3)', :'fides', 'Acme Life'), 'bad_carrier');
+select pg_temp.check((select r ->> 'CICA' = '12' and r ->> 'AFLAC' = '6' from public.pl_desk_set_rule(:'fides', 'CICA', 12) r), 'CICA: 12 months');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where target_name = 'Fides Insurance Group' and details = 'CICA: level changes after 12 months contracted (was 6)'), 'logged');
+select pg_temp.check(public.pl_level_change_from('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'CICA') = '2026-01-15', 'CICA: Jan 15, 2025 + 12 months');
+select pg_temp.check(public.pl_level_change_from('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC') = (current_date - 30 + interval '6 months')::date, 'AFLAC: 6 months after');
+set role authenticated;
+-- a request
+select pg_temp.expect_error($$select public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"from_level":"90"}')$$, 'to_level_required');
+select pg_temp.expect_error($$select public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"to_level":"100","requested_on":"2099-01-01"}')$$, 'bad_requested_on');
+select pg_temp.expect_error($$select public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"to_level":"100","to_pct":"300"}')$$, 'bad_pct');
+select pg_temp.expect_error($$select public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"to_level":"100","status":"maybe"}')$$, 'bad_status');
+select pg_temp.expect_error($$select public.pl_desk_level_change('22222222-2222-2222-2222-222222222222', 'AFLAC', '{"to_level":"100"}')$$, 'not_allowed');
+select pg_temp.check((select jsonb_array_length(r -> 'level_changes') = 1 and r -> 'level_changes' -> 0 ->> 'status' = 'requested' and r -> 'level_changes' -> 0 ->> 'requested_by' = 'Fran Lake'
+    and r -> 'level_changes' -> 0 ->> 'requested_on' = current_date::text and r -> 'level_changes' -> 0 ->> 'to_pct' = '100'
+  from public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"from_level":"90","to_level":" 100 ","to_pct":"100%","requested_by":"Fran  Lake"}') r), 'AFLAC 90 → 100 requested today by Fran');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where details like 'AFLAC: level change 90 → 100 (100%) requested % by Fran Lake, before they can have one (%)'), 'logged as early');
+set role authenticated;
+reset role;
+select id as change from public.level_changes where carrier = 'AFLAC' \gset
+set role authenticated;
+select pg_temp.expect_error(format('select public.pl_desk_level_change(%L, %L, %L)', 'f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'CICA', jsonb_build_object('id', :'change', 'status', 'approved')), 'no_level_change');
+select pg_temp.check((select r -> 'level_changes' -> 0 ->> 'status' = 'submitted' and r -> 'level_changes' -> 0 ->> 'decided_on' is null
+  from public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', jsonb_build_object('id', :'change', 'status', 'submitted')) r), 'submitted to the carrier');
+select pg_temp.check((select r -> 'level_changes' -> 0 ->> 'status' = 'approved' and r -> 'level_changes' -> 0 ->> 'decided_on' = current_date::text
+    and r -> 'terms' -> 'AFLAC' ->> 'level' = '100' and r -> 'terms' -> 'AFLAC' ->> 'pct' = '100' and r -> 'terms' -> 'AFLAC' ->> 'office_status' = 'Pending paperwork'
+  from public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', jsonb_build_object('id', :'change', 'status', 'approved')) r), 'approved: AFLAC is now level 100 at 100%, the rest stays');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where details = 'AFLAC: level change 90 → 100 (100%): approved'), 'logged');
+set role authenticated;
+-- a second one, on a carrier with no terms yet, then removed
+select pg_temp.check((select (r -> 'terms') ? 'AMAM' and r -> 'terms' -> 'AMAM' ->> 'level' = 'Gold' and r -> 'terms' -> 'AMAM' ->> 'pct' is null
+  from public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AMAM', '{"to_level":"Gold","status":"approved","requested_on":"2026-01-02","decided_on":"2026-01-05"}') r), 'approved on entry: AMAM gets its level');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where details = 'AMAM: level change to Gold requested Jan 2, 2026, no contracted date on file, approved'), 'logged: no contracted date');
+select id as amam from public.level_changes where carrier = 'AMAM' \gset
+set role authenticated;
+select pg_temp.expect_error(format('select public.pl_desk_level_change(%L, %L, %L)', 'f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AMAM', jsonb_build_object('id', :'amam', 'decided_on', '2025-12-01')), 'bad_decided_on');
+select pg_temp.check((select jsonb_array_length(r -> 'level_changes') = 1
+  from public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AMAM', jsonb_build_object('id', :'amam', 'delete', true)) r), 'removed');
+select pg_temp.check((select e -> 'level_changes' -> 0 ->> 'carrier' = 'AFLAC' from jsonb_array_elements(public.pl_desk_board(:'fides')) e where e ->> 'name' = 'Avery Stone'), 'on the board');
+-- agents never see any of it
+select pg_temp.as_user('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2');
+select pg_temp.expect_error($$select * from public.level_changes$$, 'permission denied');
+select pg_temp.expect_error($$select * from public.carrier_rules$$, 'permission denied');
+select pg_temp.expect_error(format('select public.pl_desk_rules(%L)', :'fides'), 'not_allowed');
+select pg_temp.expect_error(format('select public.pl_desk_set_rule(%L, %L, 1)', :'fides', 'AFLAC'), 'not_allowed');
+select pg_temp.expect_error($$select public.pl_desk_level_change('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC', '{"to_level":"110"}')$$, 'not_allowed');
+select pg_temp.expect_error($$select public.pl_level_change_from('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'AFLAC')$$, 'permission denied');
