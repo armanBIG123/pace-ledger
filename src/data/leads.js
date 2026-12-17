@@ -48,6 +48,13 @@ export async function fetchLeads() {
 }
 
 // Just how many new and due leads are yours (the Leads button on Clients).
+// Orders still waiting on the office: the office's whole solar system, or
+// an agent's own (Row Level Security decides which).
+export async function countOpenOrders() {
+  const { count, error } = await supabase.from('lead_orders').select('id', { count: 'exact', head: true }).eq('status', 'open');
+  if (error) return 0;
+  return count || 0;
+}
 export async function countMyOpenLeads(userId) {
   const { count, error } = await supabase.from('leads').select('id', { count: 'exact', head: true })
     .eq('owner_id', userId).in('status', ['new', 'callback']);

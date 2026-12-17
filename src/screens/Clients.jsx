@@ -24,7 +24,7 @@ import { AppointmentsCard, LinksCard } from './clientProfileParts.jsx';
 import { QUICK_NOTE_TAGS } from '../lib/quickNotes.js';
 import { PolicyDetails, PolicyStatusChip } from '../components/policyDetails.jsx';
 import { ClientDetailsCard, DatesCard } from './clientBook.jsx';
-import { countMyOpenLeads, leadsOn } from '../data/leads.js';
+import { countMyOpenLeads, countOpenOrders, isLeadsOffice, leadsOn } from '../data/leads.js';
 
 const firstOf = n => (n || '').trim().split(/\s+/)[0] || n;
 // "Not the same person" on a possible match, remembered on this device
@@ -73,16 +73,34 @@ function StageBar({ counts, on, onPick }) {
   );
 }
 
-// Leads (Clients → Leads), with how many new leads and call backs are yours.
-// Hidden until you have some; Leads is always under More too. Only where
-// leads are on (Fides).
-function LeadsPill({ userId, onOpen }) {
-  const live = useLive(['leads-open', userId], () => countMyOpenLeads(userId), { topics: ['leads'] });
-  if (!live.data) return null;
+// Leads (Clients → Leads), only where leads are on (Fides). Always a button
+// up top, next to Log an appointment, with how many leads are yours to call
+// (new and call backs). When there are some, a strip under the stages says
+// so with one tap to start calling; for the office, also how many orders
+// are waiting. Leads is under More too.
+function useLeadsCounts(user, on) {
+  const office = isLeadsOffice(user);
+  const live = useLive(['leads-open', user.id, on], () => (on
+    ? Promise.all([countMyOpenLeads(user.id), office ? countOpenOrders() : Promise.resolve(0)]).then(([toCall, orders]) => ({ toCall, orders }))
+    : Promise.resolve({ toCall: 0, orders: 0 })), { topics: ['leads'] });
+  return live.data || { toCall: 0, orders: 0 };
+}
+function LeadsButton({ toCall, onOpen }) {
   return (
-    <button type="button" className="tr-cl-pill tr-cl-pill-leads" onClick={onOpen}>
-      <PhoneCall size={13} aria-hidden="true" /> Leads to call <span className="tr-cl-count">{live.data}</span>
+    <button type="button" className="tr-btn tr-btn-leads" onClick={onOpen} aria-label={toCall ? `Leads: ${toCall} to call` : 'Leads'}>
+      <PhoneCall size={15} aria-hidden="true" /> Leads{toCall ? <span className="tr-cl-count">{toCall}</span> : null}
     </button>
+  );
+}
+function LeadsStrip({ toCall, orders, onOpen }) {
+  if (!toCall && !orders) return null;
+  const parts = [toCall ? `${toCall} lead${toCall === 1 ? '' : 's'} to call` : '', orders ? `${orders} order${orders === 1 ? '' : 's'} waiting on the office` : ''].filter(Boolean);
+  return (
+    <div className="tr-cl-leads-strip" role="status">
+      <PhoneCall size={18} aria-hidden="true" />
+      <span><strong>{parts.join(' · ')}</strong>{toCall ? ' New leads and call backs, freshest first.' : ''}</span>
+      <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" onClick={onOpen}>{toCall ? 'Call my leads' : 'See orders'}</button>
+    </div>
   );
 }
 
@@ -308,6 +326,9 @@ function PolicyCard({ pol, c, user, nameOf, onChanged }) {
 export function ClientsBody({ user, selected, onSelect, onLogAppointment, intent, onIntentConsumed, onOpenList = null }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
+  const withLeads = !!onOpenList && leadsOn(user);
+  const leadCounts = useLeadsCounts(user, withLeads);
+  const openLeads = () => onOpenList && onOpenList('leads');
   const [flash, setFlash] = useState('');
   const [outcome, setOutcome] = useState(null); // { appt, presenter }
   const [saving, setSaving] = useState(false);
@@ -745,11 +766,13 @@ export function ClientsBody({ user, selected, onSelect, onLogAppointment, intent
           {query ? <button type="button" className="tr-icon-btn" onClick={() => setQuery('')} aria-label="Clear search"><X size={15} /></button> : null}
         </div>
         <div className="tr-cl-top-acts">
+          {withLeads ? <LeadsButton toCall={leadCounts.toCall} onOpen={openLeads} /> : null}
           <button type="button" className="tr-btn tr-btn-ghost" onClick={addName}><Plus size={15} aria-hidden="true" /> Add a name</button>
           <button type="button" className="tr-btn tr-btn-brass" onClick={logNew}><CalendarPlus size={16} aria-hidden="true" /> Log an appointment</button>
         </div>
       </div>
       <StageBar counts={bar} on={filter} onPick={f => { setQuery(''); setFilter(f); }} />
+      {withLeads ? <LeadsStrip toCall={leadCounts.toCall} orders={leadCounts.orders} onOpen={openLeads} /> : null}
       <div className="tr-cl-subbar">
         <button type="button" className={`tr-cl-pill ${filter === 'all' && !searching ? 'tr-cl-pill-on' : ''}`} aria-pressed={filter === 'all'} onClick={() => { setQuery(''); setFilter('all'); }}>
           Everyone <span className="tr-cl-count">{counts.all}</span>
@@ -759,8 +782,7 @@ export function ClientsBody({ user, selected, onSelect, onLogAppointment, intent
             {filterLabel(filter)} <span className="tr-cl-count">{counts[filter]}</span> <X size={13} aria-hidden="true" />
           </button>
         ) : null}
-        {onOpenList && leadsOn(user) ? <LeadsPill userId={user.id} onOpen={() => onOpenList('leads')} /> : null}
-        <ClientsMore counts={counts} onFilter={f => { setQuery(''); setFilter(f); }} onOpenList={onOpenList} withLeads={leadsOn(user)} />
+        <ClientsMore counts={counts} onFilter={f => { setQuery(''); setFilter(f); }} onOpenList={onOpenList} withLeads={withLeads} />
         <p className="tr-cl-subbar-hint">{filter === 'all' ? 'Log an appointment when you book someone. Log the outcome after it happens.' : 'Showing one stage. Tap it again, or Everyone, to see everyone.'}</p>
       </div>
       {flashEl}
