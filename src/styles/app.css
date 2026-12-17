@@ -4253,6 +4253,10 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-desk-step-done { color: var(--ink); }
 .tr-desk-step-done svg { color: var(--green); flex: none; }
 .tr-desk-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; }
+.tr-desk-surelc { grid-column: 1 / -1; }
+.tr-desk-surelc-uses { width: 100%; color: var(--slate-light); }
+.tr-desk-surelc-uses a { display: inline-flex; align-items: center; gap: 3px; color: var(--brass-dark, var(--ink)); font-weight: 600; }
+.tr-desk-who em.tr-desk-aml-flag { color: var(--amber-dark, var(--rust-dark)); }
 .tr-desk-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--paper); font-size: var(--text-sm); }
 .tr-desk-field > label, .tr-desk-field > span { width: 100%; font-weight: 600; color: var(--slate-light); font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .06em; }
 .tr-desk-field input { flex: 1; min-width: 0; min-height: 34px; padding: 6px 10px; font: inherit; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--card); color: var(--ink); }

@@ -27,6 +27,9 @@ const BASE_STEPS = [
   { key: 'examBooked', title: 'Book your state exam', short: 'Exam booked', leader: 'Book the state exam' },
   { key: 'examPassed', title: 'Pass the exam', short: 'Exam passed', leader: 'Pass the exam' },
   { key: 'npn', title: 'Get your license number (NPN)', short: 'Licensed', leader: 'Get their license number (NPN)' },
+  // Only in solar systems that contract on their own (Fides, EFS): the free
+  // SuranceBay AML course, before the contracting profile.
+  { key: 'aml', title: 'Take your AML course', short: 'AML done', leader: 'Have them take the AML course' },
   { key: 'insuracloud', title: 'Get your contracting link from your manager', short: 'Link sent', leader: 'Send them the contracting link' },
   { key: 'profileSubmitted', title: 'Submit your contracting profile', short: 'Profile submitted', leader: 'Submit their contracting profile' },
   { key: 'appointed', title: 'Get your F&G writing number', short: 'Appointed', leader: 'Get their F&G writing number' },
@@ -72,6 +75,22 @@ export function carrierNumbersOf(person) {
   return out;
 }
 
+export const ownContractingOf = ownContracting;
+
+// SuranceBay's free AML course (most carriers accept it; the certificate
+// lands in their SureLC profile on its own).
+export const AML_COURSE_URL = 'https://aml.surancebay.com/';
+// Most carriers want it retaken every 2 years. { state: 'none' | 'ok' |
+// 'due' (within 60 days) | 'expired', until: 'YYYY-MM-DD' }.
+export function amlStatus(dateStr, today = new Date()) {
+  if (!dateStr) return { state: 'none', until: null };
+  const d = new Date(`${dateStr}T12:00:00`);
+  d.setFullYear(d.getFullYear() + 2);
+  const until = ymd(d);
+  const left = Math.round((d.getTime() - today.getTime()) / 864e5);
+  return { state: left < 0 ? 'expired' : left <= 60 ? 'due' : 'ok', until };
+}
+
 // Whether someone contracts in PaceLedger (producer agreement and form):
 // it's turned on and their solar system contracts through BIG.
 export const contractsInApp = person => contractingOn && !ownContracting(person);
@@ -82,7 +101,7 @@ export function stepsFor(person) {
   const app = contractingOn && !own;
   const carriers = carriersFor(person);
   return BASE_STEPS
-    .filter(x => !(own && x.key === 'insuracloud'))
+    .filter(x => !(own && x.key === 'insuracloud') && !(!own && x.key === 'aml'))
     .map(x => ({ ...x, ...(app && IN_APP_WORDS[x.key] ? IN_APP_WORDS[x.key] : {}), ...(carriers && x.key === 'appointed' ? CARRIER_WORDS : {}) }));
 }
 
@@ -149,6 +168,7 @@ export function licensingStatus(progress, profile) {
     examBooked: licensedNow || npn || !!p.exam_on || !!p.exam_passed_on,
     examPassed: licensedNow || npn || !!p.exam_passed_on,
     npn,
+    aml: appointed || !!p.aml_completed_on,
     insuracloud: appointed || !!p.contracting_sent_on || !!p.profile_submitted_on,
     profileSubmitted: appointed || !!p.profile_submitted_on,
     appointed,

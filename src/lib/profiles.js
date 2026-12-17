@@ -143,7 +143,7 @@ export function entityNextText(entity, checks, step) {
 // The licensing and contracting path, as a super admin reads it.
 const PERSON_STEP_BASE = {
   course: 'Start the pre-licensing course', courseDone: 'Finish the pre-licensing course', examBooked: 'Book the state exam',
-  examPassed: 'Pass the state exam', npn: 'Get the license number (NPN)', insuracloud: 'Get the contracting link',
+  examPassed: 'Pass the state exam', npn: 'Get the license number (NPN)', aml: 'Take the AML course', insuracloud: 'Get the contracting link',
   profileSubmitted: 'Submit the contracting profile', appointed: 'Get the F&G writing number',
 };
 // With contracting in PaceLedger, the two contracting steps read differently.
@@ -184,8 +184,9 @@ export function personNowText(person, progress, pp) {
     case 'examPassed': return p.exam_on ? `Exam ${pp.examAhead ? '' : 'was '}${short(p.exam_on)}${p.exam_attempts ? ` · attempt ${p.exam_attempts + 1}` : ''}` : '';
     case 'npn': return p.exam_passed_on ? `Passed the exam ${short(p.exam_passed_on)}` : '';
     case 'insuracloud': return person.npn ? `Licensed · NPN ${person.npn}` : '';
+    case 'aml': return person.npn ? `Licensed · NPN ${person.npn}` : '';
     case 'profileSubmitted':
-      if (pp.ownContracting) return person.npn ? `Licensed · NPN ${person.npn}` : '';
+      if (pp.ownContracting) return p.aml_completed_on ? `AML course passed ${short(p.aml_completed_on)}` : person.npn ? `Licensed · NPN ${person.npn}` : '';
       return p.contracting_sent_on ? `${contractsInApp(person) ? 'Agreement signed' : 'Link sent'} ${short(p.contracting_sent_on)}` : '';
     case 'appointed':
       if (pp.carriers) return [p.profile_submitted_on ? `Profile submitted ${short(p.profile_submitted_on)}` : '', `${pp.carriers.filter(c => c.number).length} of ${pp.carriers.length} numbers in`].filter(Boolean).join(' · ');
@@ -206,7 +207,7 @@ export function personStepDetail(key, person, progress) {
   const p = progress || {};
   return {
     course: short(p.course_started_on), courseDone: short(p.course_completed_on), examBooked: short(p.exam_on),
-    examPassed: short(p.exam_passed_on), npn: person.npn || '', insuracloud: short(p.contracting_sent_on),
+    examPassed: short(p.exam_passed_on), npn: person.npn || '', aml: short(p.aml_completed_on), insuracloud: short(p.contracting_sent_on),
     profileSubmitted: short(p.profile_submitted_on), appointed: appointedDetail(person),
   }[key] || '';
 }

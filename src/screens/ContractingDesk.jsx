@@ -2,14 +2,15 @@
 // licensing and where each carrier stands, and moves them along (carrier
 // requested, pending, declined or appointed with the writing number; NPN;
 // profile submitted; corporation name and EIN; each carrier's %, level and
-// office-only status; the team's own note). Agents see their carriers'
+// office-only status; the team's own note; the AML course date; a leader's
+// SureLC link, which everyone under them opens SureLC with). Agents see their carriers'
 // statuses on their Contracting tab, never the office status. Super admins
 // pick the solar system.
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Download, Eye, EyeOff, Lock, Mail, MessageSquare, Pencil, Phone, RefreshCw, Search, X } from 'lucide-react';
+import { Check, Download, ExternalLink, Eye, EyeOff, Lock, Mail, MessageSquare, Pencil, Phone, RefreshCw, Search, X } from 'lucide-react';
 import { Modal, PageHead } from '../components/ui.jsx';
 import { isGalaxyAdmin } from '../lib/roles.js';
-import { licensingStatus } from '../licensing.js';
+import { amlStatus, licensingStatus } from '../licensing.js';
 import { fmtPhone } from '../lib/phone.js';
 import { downloadCSV } from '../lib/format.js';
 import { fetchDeskBoard, formatEin, maskEin, setDeskCarrier, setDeskTerms, updateDeskAgent } from '../data/desk.js';
@@ -50,7 +51,10 @@ function shape(row, system) {
   const stage = !row.npn ? 'unlicensed' : !submitted ? 'ready' : appointed === carriers.length && carriers.length ? 'complete'
     : count('requested') + count('pending') > 0 ? 'waiting' : 'desk';
   const stalled = stage !== 'complete' && daysSince(touched) !== null && daysSince(touched) >= 7;
-  return { ...row, status, cells, appointed, requested: count('requested'), pending: count('pending'), declined: count('declined'), untouched: count('none'), stage, stalled, touched, total: carriers.length };
+  // The AML course: once they're licensed, missing or due again (every 2 years) needs the desk.
+  const aml = amlStatus(p.aml_completed_on);
+  const amlFlag = !!row.npn && aml.state !== 'ok';
+  return { ...row, status, aml, amlFlag, cells, appointed, requested: count('requested'), pending: count('pending'), declined: count('declined'), untouched: count('none'), stage, stalled, touched, total: carriers.length };
 }
 
 const FILTERS = [
@@ -60,8 +64,11 @@ const FILTERS = [
   { id: 'ready', label: 'Ready to submit', test: a => a.stage === 'ready' },
   { id: 'unlicensed', label: 'Not licensed yet', test: a => a.stage === 'unlicensed' },
   { id: 'stalled', label: 'Stalled 7+ days', test: a => a.stalled },
+  { id: 'aml', label: 'AML missing or due', test: a => a.amlFlag },
   { id: 'complete', label: 'Fully appointed', test: a => a.stage === 'complete' },
 ];
+const AML_WORDS = { none: 'No AML on file', due: 'AML due soon', expired: 'AML out of date' };
+const yearDay = d => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 const STAGE_WORDS = { unlicensed: 'Getting licensed', ready: 'Ready to submit', desk: 'Needs the desk', waiting: 'Waiting on carriers', complete: 'Fully appointed' };
 
 export function DeskBody({ user }) {
@@ -90,6 +97,8 @@ export function DeskBody({ user }) {
     .filter(a => !needle || [a.name, a.email, a.manager, a.npn, a.corp_name].some(v => String(v || '').toLowerCase().includes(needle)));
   const open = openId ? agents.find(a => a.id === openId) : null;
   const replace = row => setRows(list => list.map(r => (r.id === row.id ? row : r)));
+  // A leader's SureLC link reaches everyone under them: reload the board quietly.
+  const refresh = () => fetchDeskBoard(systemId).then(r => { if (!r.error) setRows(r.rows); });
 
   // The contracting sheet: one row per agent per carrier that has anything
   // on it (an agent with none gets one row), in the office's column order.
@@ -100,12 +109,12 @@ export function DeskBody({ user }) {
       const used = a.cells.filter(c => c.status !== 'none' || c.pct || c.level || c.office);
       for (const c of (used.length ? used : [null])) {
         rowsOut.push([...who, c ? c.carrier : '', a.manager || '', c && c.pct ? `${c.pct}%` : '', c ? c.level : '', c ? c.office : '',
-          c ? STATUS[c.status].label : '', c && c.status === 'appointed' ? c.number : '', STAGE_WORDS[a.stage]]);
+          c ? STATUS[c.status].label : '', c && c.status === 'appointed' ? c.number : '', STAGE_WORDS[a.stage], (a.progress || {}).aml_completed_on || '']);
       }
     }
     downloadCSV(`contracting-${(system && system.short_name) || 'desk'}-${todayStr()}.csv`, [
       ["Agent's name", 'Corporation name', 'Phone number', 'Email', 'NPN', 'EIN', 'Carrier', 'Upline', '%', 'Level', 'Status (office use only)',
-        'Carrier status (agent sees)', 'Writing number', 'Where they are'],
+        'Carrier status (agent sees)', 'Writing number', 'Where they are', 'AML course passed'],
       ...rowsOut,
     ]);
   }
@@ -146,7 +155,7 @@ export function DeskBody({ user }) {
                   <button type="button" className="tr-desk-row" onClick={() => setOpenId(a.id)} aria-label={`${a.name}: ${STAGE_WORDS[a.stage]}, ${a.appointed} of ${a.total} carriers`}>
                     <span className="tr-desk-who">
                       <strong>{a.name}</strong>
-                      <small>{a.corp_name ? `${a.corp_name} · ` : ''}{a.manager ? `Under ${a.manager}` : 'No upline'} · joined {day(a.joined)}{a.stalled ? ' · ' : ''}{a.stalled ? <em>quiet {daysSince(a.touched)} days</em> : null}</small>
+                      <small>{a.corp_name ? `${a.corp_name} · ` : ''}{a.manager ? `Under ${a.manager}` : 'No upline'} · joined {day(a.joined)}{a.stalled ? ' · ' : ''}{a.stalled ? <em>quiet {daysSince(a.touched)} days</em> : null}{a.amlFlag ? ' · ' : ''}{a.amlFlag ? <em className="tr-desk-aml-flag">{AML_WORDS[a.aml.state]}</em> : null}</small>
                     </span>
                     <span className={`tr-desk-stage tr-desk-stage-${a.stage}`}>{STAGE_WORDS[a.stage]}<small>{a.status.doneCount} of {a.status.total} steps</small></span>
                     <span className="tr-desk-carriers">
@@ -166,17 +175,20 @@ export function DeskBody({ user }) {
           </p>
         </>
       )}
-      {open ? <AgentPanel agent={open} onClose={() => setOpenId(null)} onSaved={replace} /> : null}
+      {open ? <AgentPanel agent={open} onClose={() => setOpenId(null)} onSaved={replace} onTeamChanged={refresh} /> : null}
     </div>
   );
 }
 
 // One agent: contact, licensing, NPN, profile submitted, the team's note,
 // and each carrier.
-function AgentPanel({ agent: a, onClose, onSaved }) {
+function AgentPanel({ agent: a, onClose, onSaved, onTeamChanged }) {
   const [npn, setNpn] = useState(a.npn || '');
   const [corp, setCorp] = useState(a.corp_name || '');
   const [note, setNote] = useState(a.note || '');
+  const amlOn = (a.progress || {}).aml_completed_on || '';
+  const [amlDate, setAmlDate] = useState(amlOn);
+  const [link, setLink] = useState(a.surelc_link || '');
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState(null);
   const submitted = (a.progress || {}).profile_submitted_on || '';
@@ -186,6 +198,7 @@ function AgentPanel({ agent: a, onClose, onSaved }) {
     setBusy('');
     if (!res.ok) { setMsg({ bad: true, text: res.error }); return; }
     onSaved(res.row); setMsg({ text: 'Saved.' });
+    if (key === 'surelc') onTeamChanged();
   }
   return (
     <Modal onClose={onClose} labelledBy="tr-desk-agent-h" className="tr-desk-agent">
@@ -226,6 +239,19 @@ function AgentPanel({ agent: a, onClose, onSaved }) {
           <button type="submit" className="tr-btn tr-btn-ghost tr-btn-sm" disabled={busy === 'corp' || corp.trim() === (a.corp_name || '')}>Save</button>
         </form>
         <EinField key={a.ein || ''} ein={a.ein || ''} busy={busy === 'ein'} onSave={v => save('ein', { ein: v })} />
+        <form className="tr-desk-field" onSubmit={e => { e.preventDefault(); save('aml', { aml_completed_on: amlDate || null }); }}>
+          <label htmlFor="tr-desk-aml">AML course <small>{amlOn ? `(passed ${yearDay(amlOn)}${a.aml.state === 'ok' ? `, good until ${yearDay(a.aml.until)}` : a.aml.state === 'due' ? `, due again ${yearDay(a.aml.until)}` : `, ran out ${yearDay(a.aml.until)}`})` : '(not on file)'}</small></label>
+          <input id="tr-desk-aml" type="date" value={amlDate} max={todayStr()} onChange={e => setAmlDate(e.target.value)} />
+          <button type="submit" className="tr-btn tr-btn-ghost tr-btn-sm" disabled={busy === 'aml' || amlDate === amlOn}>Save</button>
+        </form>
+        <form className="tr-desk-field tr-desk-surelc" onSubmit={e => { e.preventDefault(); save('surelc', { surelc_link: link.trim() }); }}>
+          <label htmlFor="tr-desk-surelc">SureLC link for their team <small>(everyone under them signs up to SureLC with it)</small></label>
+          <input id="tr-desk-surelc" type="url" inputMode="url" value={link} onChange={e => setLink(e.target.value)} placeholder="https://surelc.surancebay.com/…" maxLength={500} />
+          <button type="submit" className="tr-btn tr-btn-ghost tr-btn-sm" disabled={busy === 'surelc' || link.trim() === (a.surelc_link || '')}>Save</button>
+          <small className="tr-desk-surelc-uses">
+            {a.surelc ? <>{a.surelc_link ? 'They use their own link.' : `They use ${a.surelc.from_name}'s link.`} <a href={a.surelc.url} target="_blank" rel="noopener noreferrer"><ExternalLink size={11} aria-hidden="true" /> Open</a></> : 'No link above them yet: they see "Ask your upline for your team\'s SureLC link."'}
+          </small>
+        </form>
       </div>
       <form className="tr-desk-note" onSubmit={e => { e.preventDefault(); save('note', { note }); }}>
         <label htmlFor="tr-desk-note">Team note <small>(the agent doesn't see it)</small></label>
