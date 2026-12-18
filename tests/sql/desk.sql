@@ -256,3 +256,35 @@ select pg_temp.check(exists (select 1 from public.audit_log where target_name = 
 set role authenticated;
 select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
 select pg_temp.expect_error($$select public.pl_desk_licensing('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{"exam_passed_on":"2026-12-01"}')$$, 'not_allowed');
+
+\echo == 11 each agent's carriers
+-- Fran's team: Desi, Avery, Jamie. Jamie is an agent.
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+select pg_temp.check((select carrier_list is null from public.profiles where id = 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3'), 'to start: all of Fides'' carriers');
+select pg_temp.expect_error($$select public.pl_desk_set_carriers('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', array['AFLAC'])$$, 'not_allowed');
+reset role;
+-- an agent can't change their own (the table's own rules aside)
+select pg_temp.expect_error($$update public.profiles set carrier_list = array['AFLAC'] where id = 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3'$$, 'Only the Contracting desk');
+set role authenticated;
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.expect_error($$select public.pl_desk_set_carriers('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', array['AFLAC', 'Acme Life'])$$, 'bad_carrier');
+select pg_temp.expect_error($$select public.pl_desk_set_carriers('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', '{}'::text[])$$, 'no_carriers');
+select pg_temp.expect_error($$select public.pl_desk_set_carriers('22222222-2222-2222-2222-222222222222', array['AFLAC'])$$, 'not_allowed');
+select pg_temp.check((select r -> 'carriers' = '["AFLAC", "AMAM"]'::jsonb and (r ->> 'also_set')::int = 0
+  from public.pl_desk_set_carriers('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', array['AMAM', 'AFLAC', 'AMAM']) r), 'Jamie: AFLAC and AMAM, in Fides'' order, once each');
+reset role;
+select pg_temp.check(exists (select 1 from public.audit_log where target_name = 'Jamie Ortiz' and details like 'carriers (2 of %): AFLAC, AMAM'), 'logged');
+set role authenticated;
+select pg_temp.check((select e -> 'carriers' = '["AFLAC", "AMAM"]'::jsonb and e ->> 'manager_id' = 'f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0'
+  from jsonb_array_elements(public.pl_desk_board(:'fides')) e where e ->> 'name' = 'Jamie Ortiz'), 'on the board, with their upline''s id');
+-- for everyone under Fran: Desi, Avery and Jamie (Jamie already has them)
+select pg_temp.check((select (r ->> 'also_set')::int = 2 from public.pl_desk_set_carriers('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', array['AFLAC', 'AMAM'], true) r), 'Fran and the 2 under her who changed');
+select pg_temp.check((select count(*) = 4 from public.profiles where solar_system_id = :'fides' and carrier_list = array['AFLAC', 'AMAM']), 'all four have them');
+select pg_temp.check((select count(*) = 0 from public.profiles where solar_system_id <> :'fides' and carrier_list is not null), 'nobody outside Fides');
+-- all of them is the same as none picked
+select pg_temp.check((select r -> 'carriers' = 'null'::jsonb
+  from public.pl_desk_set_carriers('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', (select writing_carriers from public.solar_systems where short_name = 'FIDES')) r), 'every carrier: back to all');
+select pg_temp.check((select r -> 'carriers' = 'null'::jsonb from public.pl_desk_set_carriers('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', null) r), 'or none given');
+-- agents see their own
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.check((select carrier_list = array['AFLAC', 'AMAM'] from public.profiles where id = auth.uid()), 'Desi reads her own carriers');

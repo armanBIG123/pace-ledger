@@ -62,10 +62,31 @@ export function setLicensingSystems(list, homeId) {
 const systemOf = person => systems.get((person && person.solar_system_id) || mySystemId) || null;
 // Contracts on its own (not through BIG): no contracting link step.
 const ownContracting = person => { const x = systemOf(person); return !!x && x.contracting === false; };
-// Their solar system's carriers, or null for the F&G writing number.
-export function carriersFor(person) {
+// Every carrier their solar system offers, or null for the F&G writing
+// number (agency-wide screens use this one).
+export function systemCarriersFor(person) {
   const x = systemOf(person);
   return x && Array.isArray(x.writing_carriers) && x.writing_carriers.length ? x.writing_carriers : null;
+}
+// The carriers the Contracting desk picked for someone (profiles.carrier_list,
+// 20261224170000_agent_carriers.sql), out of all: null or none of them
+// left means all of them.
+export function pickCarriers(all, list) {
+  if (!Array.isArray(all) || !Array.isArray(list)) return all;
+  const mine = all.filter(c => list.includes(c));
+  return mine.length ? mine : all;
+}
+// The signed-in person's own list (set once their profile loads).
+let myCarrierList = null;
+let myId = null;
+export function setMyCarrierList(list, id = null) { myCarrierList = Array.isArray(list) ? list : null; myId = id || null; }
+// Their carriers: the ones the Contracting desk picked for them, or all of
+// their solar system's. null for the F&G writing number. (Someone loaded
+// without carrier_list: theirs if it's the signed-in person, else all.)
+export function carriersFor(person) {
+  const list = person && person.carrier_list !== undefined ? person.carrier_list
+    : !person || (myId && person.id === myId) ? myCarrierList : null;
+  return pickCarriers(systemCarriersFor(person), list);
 }
 // The writing numbers someone has from those carriers ({ carrier: number }).
 export function carrierNumbersOf(person) {

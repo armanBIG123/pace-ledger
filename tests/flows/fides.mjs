@@ -86,7 +86,8 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     const dn = (PL.db.desk_notes || []).find(r => r.user_id === id);
     const c = (PL.db.person_contacts || []).find(r => r.user_id === id);
     const ab = (PL.db.agent_business || []).find(r => r.user_id === id) || {};
-    return { id: p.id, name: p.display_name, email: p.email, role: p.role, joined: p.created_at, manager: m ? m.display_name : null, phone: c ? c.phone : null, npn: p.npn || null,
+    return { id: p.id, name: p.display_name, email: p.email, role: p.role, joined: p.created_at, manager: m ? m.display_name : null, manager_id: p.manager_id || null,
+      carriers: p.carrier_list || null, phone: c ? c.phone : null, npn: p.npn || null,
       corp_name: ab.corp_name || null, ein: ab.ein || null,
       surelc_link: (sl(id) || {}).url || null, surelc: linkFor(id),
       numbers: p.carrier_writing_numbers || {}, progress: lp,
@@ -185,6 +186,25 @@ const SETUP = `window.__PL_SETUP = function (PL) {
       for (const c of ag.carriers || []) if (c.number) p.carrier_writing_numbers = { ...(p.carrier_writing_numbers || {}), [c.carrier]: c.number };
       return { name: ag.name, email, result: added ? 'added' : 'updated', warnings: [] };
     }) };
+  };
+  // Each agent's own carriers (20261224170000_agent_carriers.sql).
+  PL.rpc.pl_desk_set_carriers = a => {
+    const p = PL.db.profiles.find(x => x.id === a.p_user);
+    if (!p || !deskOk(p.solar_system_id)) throw new Error('not_allowed');
+    const all = sysOf(p.solar_system_id).writing_carriers || [];
+    let list = a.p_carriers;
+    if (list) {
+      if (list.some(c => !all.includes(c))) throw new Error('bad_carrier');
+      list = all.filter(c => list.includes(c));
+      if (!list.length) throw new Error('no_carriers');
+      if (list.length === all.length) list = null;
+    }
+    const ids = [p.id];
+    if (a.p_downline) for (let i = 0; i < ids.length; i++) PL.db.profiles.filter(x => x.manager_id === ids[i] && x.solar_system_id === p.solar_system_id && x.role !== 'super_admin').forEach(x => { if (!ids.includes(x.id)) ids.push(x.id); });
+    let n = 0;
+    ids.forEach(id => { const x = PL.db.profiles.find(y => y.id === id); if (JSON.stringify(x.carrier_list || null) !== JSON.stringify(list)) { x.carrier_list = list; if (id !== p.id) n++; } });
+    PL.carrierCalls = (PL.carrierCalls || []).concat([a]);
+    return Object.assign(row(p.id), { also_set: n });
   };
   PL.rpc.pl_desk_board = a => {
     if (!deskOk(a.p_system)) throw new Error('not_allowed');
@@ -488,6 +508,40 @@ try {
     await page.getByRole('button', { name: 'Close' }).click();
   }
 
+  // ---- 4d. Which carriers Pat has (like deselecting them in SureLC) ----
+  {
+    await page.locator('.tr-desk-row', { hasText: 'Pat Quinn' }).click();
+    await panel.waitFor();
+    ok(/Has all 6 of Fides Insurance Group's carriers\./.test(await panel.locator('.tr-desk-pick-sum').innerText()), 'Pat starts with all 6');
+    await panel.getByRole('button', { name: 'Choose carriers' }).click();
+    ok(await panel.getByText('Same carriers for the', { exact: false }).count() === 0, 'nobody under Pat: no "same for their team"');
+    await panel.locator('.tr-desk-pick-quick').getByRole('button', { name: 'Clear' }).click();
+    ok(await panel.getByRole('button', { name: 'Save carriers' }).isDisabled(), 'none picked: can’t save');
+    for (const c of ['AFLAC', 'Corebridge', 'Mountain Life']) await panel.locator('.tr-desk-pick-list label', { hasText: c }).click();
+    const warn = await panel.locator('.tr-desk-pick-warn').innerText();
+    ok(/CICA/.test(warn) && /on file\. (It stays|They stay) saved, just hidden/.test(warn), 'turning off CICA (declined): it stays saved, just hidden: ' + warn);
+    await panel.getByRole('button', { name: 'Save carriers' }).click();
+    await panel.locator('.tr-desk-pick-sum').waitFor();
+    ok(/Has 3 of 6 carriers: AFLAC, Corebridge, Mountain Life\./.test(await panel.locator('.tr-desk-pick-sum').innerText()), 'Pat: 3 of 6, named');
+    ok(await panel.locator('.tr-desk-carrier').count() === 3 && /of 3 carriers/.test(await panel.locator('.tr-subtitle').first().innerText()), 'only those 3 on the card');
+    ok(JSON.stringify(await page.evaluate(() => window.__PL.db.profiles.find(p => p.display_name === 'Pat Quinn').carrier_list)) === '["AFLAC","Corebridge","Mountain Life"]', 'saved in Fides’ order');
+    ok(await page.locator('.tr-desk-row', { hasText: 'Pat Quinn' }).locator('.tr-desk-dot').count() === 3, 'and on the board: 3 dots');
+    await shot(page, `${SHOTS}/04d-desk-carriers.png`);
+    await page.getByRole('button', { name: 'Close' }).click();
+    // Dana and everyone under her: the same 2
+    await page.locator('.tr-desk-row').filter({ has: page.locator('strong', { hasText: 'Dana Whitfield' }) }).click();
+    await panel.getByRole('button', { name: 'Choose carriers' }).click();
+    await panel.locator('.tr-desk-pick-quick').getByRole('button', { name: 'Clear' }).click();
+    for (const c of ['AFLAC', 'Mountain Life']) await panel.locator('.tr-desk-pick-list label', { hasText: c }).click();
+    await panel.getByText('Same carriers for the 4 people under Dana').click();
+    await panel.getByRole('button', { name: 'Save carriers' }).click();
+    await panel.locator('.tr-desk-saved', { hasText: 'Saved for Dana and 4 people under them.' }).waitFor();
+    ok(await page.evaluate(() => window.__PL.db.profiles.filter(p => p.solar_system_id === 's-fides' && JSON.stringify(p.carrier_list) === '["AFLAC","Mountain Life"]').length) === 5, 'Dana and the 4 under her: AFLAC and Mountain Life');
+    await page.locator('.tr-desk-row', { hasText: 'Riley Park' }).locator('.tr-desk-dot').nth(1).waitFor();
+    ok(await page.locator('.tr-desk-row', { hasText: 'Riley Park' }).locator('.tr-desk-dot').count() === 2, 'the board reloads: Riley has 2');
+    await page.getByRole('button', { name: 'Close' }).click();
+  }
+
   // ---- 5. Sam: NPN fixed, profile marked submitted ----
   await page.locator('.tr-desk-row', { hasText: 'Sam Ortiz' }).click();
   await page.locator('#tr-desk-npn').fill('12');
@@ -525,6 +579,20 @@ try {
     page = await open(PAT, { db });
     await page.locator('.tr-home-ring').waitFor({ timeout: 15000 });
     ok(/2 of 6 carriers appointed · 1 in progress with the contracting team/.test(await text(page, '.tr-home-contracting')), 'Pat’s Home: 2 of 6, 1 in progress');
+    await page.close();
+  }
+  {
+    // The desk picked 3 carriers for Pat: only those show for him.
+    const db = base();
+    db.profiles.find(p => p.id === PAT.id).carrier_list = ['AFLAC', 'Corebridge', 'Mountain Life'];
+    page = await open(PAT, { db });
+    await page.locator('.tr-home-ring').waitFor({ timeout: 15000 });
+    ok(/1 of 3 carriers appointed · 1 in progress with the contracting team/.test(await text(page, '.tr-home-contracting')), 'Pat’s Home: 1 of his 3 carriers');
+    await page.goto(url + '/contracting');
+    await page.locator('.tr-business').waitFor({ timeout: 15000 });
+    const all = await page.locator('main').first().innerText();
+    ok(/Mountain Life/.test(all) && !/Royal Neighbors|AMAM/.test(all), 'his Contracting tab lists only his carriers');
+    ok(errorsOk(page), 'no errors');
     await page.close();
   }
   {

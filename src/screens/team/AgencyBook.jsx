@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { AlertTriangle, Download } from 'lucide-react';
 import { useLive, idsKey } from '../../data/live.js';
 import { fetchSoldPolicies, isPolicyIssued } from '../../data/appointments.js';
-import { carriersFor } from '../../licensing.js';
+import { systemCarriersFor } from '../../licensing.js';
 import { agencyBook, PERIODS, periodRange, QUIET_DAYS } from '../../lib/production.js';
 import { downloadCSV, fmtCurrency } from '../../lib/format.js';
 import { SkeletonTable } from '../../components/ui.jsx';
@@ -22,7 +22,7 @@ export function AgencyBookView({ user, members }) {
   const live = useLive(['agency-book', user.id, idsKey(members)], () => fetchSoldPolicies(), { topics: ['appointments'] });
   if (!live.data) return <SkeletonTable rows={5} cols={5} />;
   const { from, to } = periodRange(period);
-  const carriers = carriersFor(null) || [];
+  const carriers = systemCarriersFor(null) || [];
   const book = agencyBook({ policies: live.data || NONE, members, from, to, isIssued: isPolicyIssued, carriers });
   const t = book.total;
   const label = (PERIODS.find(p => p.key === period) || {}).label;
