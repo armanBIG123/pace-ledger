@@ -823,8 +823,10 @@ try {
     ok(errorsOk(page), 'no errors');
     await page.close();
 
-    // Dana: Team → Contracting
-    page = await open(DANA);
+    // Dana (Team views on, as in Fides): Team → Contracting
+    const db3 = base();
+    db3.profiles.find(p => p.id === DANA.id).tools = { team: true };
+    page = await open(DANA, { db: db3 });
     await page.goto(url + '/team/contracting');
     await page.locator('.tr-team-ct .tr-desk-row').first().waitFor({ timeout: 15000 });
     const names = await page.locator('.tr-team-ct .tr-desk-who strong').allInnerTexts();
