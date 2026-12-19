@@ -25,6 +25,8 @@ export const TEAM_TABS = [
   { id: 'teamhome', label: 'Overview', short: 'Overview', Icon: LayoutDashboard },
   { id: 'teamsystems', label: 'Team Prospecting', short: 'Prospects', Icon: Users },
   { id: 'pace', label: 'Team Pace', short: 'Pace', Icon: TrendingUp },
+  // Fides only (groups with their own contracting): My team's contracting.
+  { id: 'teamct', label: 'Contracting', short: 'Contracting', Icon: FileSignature },
   { id: 'production', label: 'Track Production', short: 'Production', Icon: DollarSign },
   { id: 'org', label: 'Org Chart', short: 'Org', Icon: Network },
 ];
@@ -46,7 +48,15 @@ export const LIMITED_ADMIN_TABS = [...LIMITED_TABS, ADMIN_TEAM_TABS.find(t => t.
 // quoter }, Manage Team): the activity tabs they have on, Contracting
 // instead of Growth when Growth is off, the Quoter, and Resources.
 const TOOL_OF_TAB = { overview: 'today', pipeline: 'clients', calendar: 'calendar', growth: 'growth' };
-export function myWorkTabs(tools) {
+export function myWorkTabs(tools, role) {
+  // The contracting team (Contracting role): the desk first.
+  if (role === 'contracting') {
+    const out = [];
+    if (tools && tools.desk) out.push(DESK_TAB);
+    if (tools && tools.quoter) out.push(QUOTER_TAB);
+    out.push(MY_WORK_TABS.find(t => t.id === 'resources'));
+    return out;
+  }
   const on = k => !tools || tools[k] !== false;
   const out = MY_WORK_TABS.filter(t => t.id !== 'resources' && on(TOOL_OF_TAB[t.id]));
   if (!on('today')) out.unshift(HOME_TAB);

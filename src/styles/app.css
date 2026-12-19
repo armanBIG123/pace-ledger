@@ -4173,6 +4173,13 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-lic-carrier-requested { border-color: rgba(45,104,168,.45); color: var(--type-recruit-dark); }
 .tr-lic-carrier-pending { border-color: rgba(194,124,30,.5); color: var(--amber-dark); }
 .tr-lic-carrier-declined { border-color: var(--rust-line); color: var(--rust-dark); }
+.tr-lic-notes { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.tr-lic-notes-title { font-size: var(--text-xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--slate-light); }
+.tr-lic-note { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--radius-sm); border-left: 3px solid var(--line-strong); background: var(--paper); font-size: var(--text-sm); color: var(--ink); line-height: 1.45; white-space: pre-line; }
+.tr-lic-note strong { font-size: var(--text-xs); }
+.tr-lic-note-requested { border-left-color: rgba(45,104,168,.6); }
+.tr-lic-note-pending { border-left-color: var(--amber-dark); }
+.tr-lic-note-declined { border-left-color: var(--rust-dark); }
 
 /* Home (people without Today): phone-first, big tap targets. */
 .tr-home { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
@@ -4315,6 +4322,31 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-desk-carrier-help { margin: -4px 0 6px; font-size: var(--text-xs); color: var(--slate-light); }
 .tr-desk-carrier-help span { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; }
 .tr-desk-ein { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+/* documents on an agent's card (desk) and on Contracting (agent) */
+.tr-docs { display: flex; flex-direction: column; gap: 8px; }
+.tr-docs-empty { margin: 0; }
+.tr-docs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.tr-docs-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--card); }
+.tr-docs-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 4px 2px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; font: inherit; }
+.tr-docs-open svg { flex: none; color: var(--slate); }
+.tr-docs-text { min-width: 0; display: flex; flex-direction: column; }
+.tr-docs-text strong { font-size: var(--text-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-docs-text small { color: var(--slate-light); font-size: var(--text-xs); }
+.tr-docs-open:hover strong { text-decoration: underline; }
+.tr-docs-pill { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--paper); color: var(--slate); font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
+.tr-docs-pill-on { border-color: var(--green-dark); color: var(--green-dark); background: var(--green-tint); }
+.tr-docs-from { flex: none; font-size: var(--text-xs); color: var(--slate-light); }
+.tr-docs-add { display: flex; flex-direction: column; gap: 8px; }
+.tr-docs-file { position: relative; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 12px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--slate); font-size: var(--text-sm); cursor: pointer; }
+.tr-docs-file:focus-within { outline: 2px solid var(--focus, var(--green-dark)); outline-offset: 2px; }
+.tr-docs-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.tr-docs-opts { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.tr-docs-opts label { display: flex; flex-direction: column; gap: 3px; font-size: var(--text-xs); color: var(--slate); }
+.tr-docs-opts select { min-height: 36px; }
+.tr-docs-opts .tr-docs-share { flex-direction: row; align-items: center; gap: 6px; min-height: 36px; font-size: var(--text-sm); color: var(--ink); }
+.tr-docs-opts .tr-btn { margin-left: auto; }
+.tr-my-docs { margin-top: 14px; }
+
 /* which carriers an agent has (Contracting desk) */
 .tr-desk-pick { margin: 0 0 10px; }
 .tr-desk-pick-sum { margin: 0; font-size: var(--text-sm); color: var(--ink); line-height: 1.6; }
@@ -4503,3 +4535,41 @@ a.tr-intake-way, a.tr-intake-way:visited { color: var(--ink); }
 .tr-desk-import-added { color: var(--green-dark, #1E6B3A); font-weight: 600; }
 .tr-desk-import-updated { color: var(--brass-dark); font-weight: 600; }
 .tr-desk-import-skipped { color: var(--red, #B3261E); font-weight: 600; }
+
+/* Home: What's next */
+.tr-home-next { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-left: 4px solid var(--brass, var(--green-dark)); }
+.tr-home-next .tr-home-label { margin: 0; }
+.tr-home-next-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.tr-home-next-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--paper); color: var(--ink); }
+.tr-home-next-note .tr-home-next-icon { color: var(--amber-dark); }
+.tr-home-next-write .tr-home-next-icon { color: var(--green-dark); }
+.tr-home-next-text { flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 2px; }
+.tr-home-next-text strong { color: var(--ink); font-size: var(--text-md, 1rem); }
+.tr-home-next-text span { color: var(--slate); font-size: var(--text-sm); line-height: 1.45; white-space: pre-line; }
+.tr-home-next-more { list-style: none; margin: 0; padding: 8px 0 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.tr-home-next-more .tr-link-btn { text-align: left; font-size: var(--text-sm); }
+
+/* new agent intake on the invite */
+.tr-intake { margin: 8px 0 0; padding: 10px 12px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); }
+.tr-intake legend { padding: 0 4px; font-weight: 600; color: var(--ink); font-size: var(--text-sm); }
+.tr-intake legend small { font-weight: 400; color: var(--slate-light); }
+.tr-intake-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 4px; }
+.tr-intake-list label { display: flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-sm); color: var(--slate); cursor: pointer; }
+.tr-intake-list label.tr-intake-on { border-color: var(--green-dark); color: var(--ink); font-weight: 600; }
+.tr-intake-list input { width: 16px; height: 16px; margin: 0; accent-color: var(--green-dark); }
+/* the desk: new from a leader */
+.tr-desk-new { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--amber-tint, #fff3dc); color: var(--amber-dark); font-size: var(--text-xs); font-style: normal; font-weight: 700; vertical-align: middle; }
+.tr-desk-intake { margin: 0 0 12px; padding: 10px 12px; border-radius: var(--radius-sm); border: 1px solid var(--line); background: var(--paper); font-size: var(--text-sm); }
+.tr-desk-intake-new { border-color: var(--amber-dark); }
+.tr-desk-intake p { margin: 0 0 6px; }
+.tr-desk-intake-head small { color: var(--slate-light); }
+.tr-desk-intake-note { white-space: pre-line; color: var(--ink); }
+/* Team → Contracting */
+.tr-team-ct-list > li { display: flex; flex-direction: column; }
+.tr-team-ct-open .tr-desk-row { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.tr-team-ct-carriers { list-style: none; margin: 0 0 6px; padding: 8px 12px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius-sm) var(--radius-sm); background: var(--paper); display: flex; flex-direction: column; gap: 6px; }
+.tr-team-ct-carrier { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 2px 12px; align-items: baseline; font-size: var(--text-sm); }
+.tr-team-ct-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--ink); }
+.tr-team-ct-state { color: var(--slate); }
+.tr-team-ct-note { grid-column: 2; color: var(--ink); white-space: pre-line; }
+@media (max-width: 560px) { .tr-team-ct-carrier { grid-template-columns: 1fr; } .tr-team-ct-note { grid-column: 1; } }

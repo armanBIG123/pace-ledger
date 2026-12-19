@@ -40,7 +40,10 @@ const SUITES = {
     M('supabase/migrations/20261219170000_surelc_links_aml.sql'), M('supabase/migrations/20261219170000_surelc_links_aml.sql'),
     M('supabase/migrations/20261220170000_contract_dates_level_changes.sql'), M('supabase/migrations/20261220170000_contract_dates_level_changes.sql'),
     M('supabase/migrations/20261222170000_desk_licensing_dates.sql'), M('supabase/migrations/20261222170000_desk_licensing_dates.sql'),
-    M('supabase/migrations/20261224170000_agent_carriers.sql'), M('supabase/migrations/20261224170000_agent_carriers.sql')], test: S('desk.sql') },
+    M('supabase/migrations/20261224170000_agent_carriers.sql'), M('supabase/migrations/20261224170000_agent_carriers.sql'), S('stubs/desk2-extra.sql'),
+    M('supabase/migrations/20261225170000_contracting_role.sql'), M('supabase/migrations/20261225170000_contracting_role.sql'),
+    M('supabase/migrations/20261226170000_agent_documents.sql'), M('supabase/migrations/20261226170000_agent_documents.sql'),
+    M('supabase/migrations/20261227170000_intake_team_contracting.sql'), M('supabase/migrations/20261227170000_intake_team_contracting.sql')], test: S('desk.sql') },
   // The solar system addresses migration runs twice: it must be safe to run again.
   addresses: { setup: [S('stubs/base.sql'), M('migration-manage-team-edits.sql'), M('supabase/migrations/20261118200000_activity_tools.sql'), S('stubs/efs-extra.sql'),
     M('supabase/migrations/20261124170000_elite_financial_services.sql'), S('stubs/carriers-extra.sql'), M('supabase/migrations/20261204170000_carrier_writing_numbers.sql'),

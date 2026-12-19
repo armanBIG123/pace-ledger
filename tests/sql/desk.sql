@@ -288,3 +288,91 @@ select pg_temp.check((select r -> 'carriers' = 'null'::jsonb from public.pl_desk
 -- agents see their own
 select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
 select pg_temp.check((select carrier_list = array['AFLAC', 'AMAM'] from public.profiles where id = auth.uid()), 'Desi reads her own carriers');
+
+\echo == 12 the Contracting role
+select pg_temp.as_user('11111111-1111-1111-1111-111111111111');
+select pg_temp.expect_error($$select public.pl_admin_save_person('22222222-2222-2222-2222-222222222222', '{"role":"contracting"}', 'test')$$, 'role_not_offered');
+select public.pl_admin_save_person('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1', '{"role":"contracting","tools":{"desk":null}}', 'Contracting team');
+reset role;
+select pg_temp.check((select role = 'contracting' and not (coalesce(tools, '{}'::jsonb) ? 'desk') from public.profiles where id = 'f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1'), 'Desi is Contracting, desk back to the default');
+select pg_temp.check(exists (select 1 from public.audit_log where action = 'Changed role' and details = 'Advisor → Contracting'), 'logged');
+select pg_temp.check((select public.pl_tool_on(p, s, 'desk') and not public.pl_tool_on(p, s, 'today') and not public.pl_tool_on(p, s, 'team') and not public.pl_tool_on(p, s, 'clients')
+  from public.profiles p join public.solar_systems s on s.id = p.solar_system_id where p.id = 'f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1'), 'Contracting: the desk on, activity tools off');
+set role authenticated;
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.check(public.pl_desk_ok(:'fides'), 'Desi works the desk');
+select pg_temp.check((select count(*) = 0 from jsonb_array_elements(public.pl_desk_board(:'fides')) e where e ->> 'name' = 'Desi Park'), 'and isn''t on the board');
+select pg_temp.check((select count(*) = 3 from jsonb_array_elements(public.pl_desk_board(:'fides'))), 'the board: Fran, Avery and Jamie');
+select pg_temp.as_user('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0');
+select public.pl_admin_save_person('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '{"role":"contracting"}', 'test');
+select public.pl_admin_save_person('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '{"role":"advisor"}', 'test');
+select pg_temp.expect_error($$select public.pl_admin_save_person('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', '{"role":"super_manager"}', 'test')$$, 'not_allowed_role');
+select pg_temp.check((select role = 'advisor' from public.profiles where id = 'f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2'), 'a Super Manager switches Advisor and Contracting, nothing higher');
+
+\echo == 13 documents on an agent's card
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+insert into public.agent_documents (user_id, file_path, file_name, kind, shared)
+  values ('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3/1-eo.pdf', ' E&O certificate.pdf ', 'certificate', false);
+select pg_temp.check((select shared and uploaded_by = auth.uid() and file_name = 'E&O certificate.pdf' and uploaded_by_name = 'Jamie Ortiz' from public.agent_documents where file_path like '%1-eo.pdf'), 'an agent''s own: always shared, stamped');
+select pg_temp.expect_error($$insert into public.agent_documents (user_id, file_path, file_name) values ('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2', 'f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2/x.pdf', 'x.pdf')$$, 'row-level security');
+select pg_temp.expect_error($$insert into public.agent_documents (user_id, file_path, file_name) values ('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', 'f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2/x.pdf', 'x.pdf')$$, 'row-level security');
+insert into storage.objects (bucket_id, name) values ('agent-docs', 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3/1-eo.pdf');
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+insert into public.agent_documents (user_id, file_path, file_name, kind, carrier)
+  values ('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3', 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3/2-levels.png', 'NewBridge levels.png', 'screenshot', 'AMAM');
+insert into storage.objects (bucket_id, name) values ('agent-docs', 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3/2-levels.png');
+select pg_temp.check((select count(*) = 2 from public.agent_documents where user_id = 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3'), 'the desk sees both');
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+select pg_temp.check((select count(*) = 1 from public.agent_documents), 'Jamie: only his own (the desk''s is office only)');
+select pg_temp.check((select count(*) = 1 from storage.objects where bucket_id = 'agent-docs'), 'and only that file');
+select pg_temp.expect_error($$insert into storage.objects (bucket_id, name) values ('agent-docs', 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3/3-other.pdf')$$, 'row-level security');
+update public.agent_documents set shared = false;
+delete from public.agent_documents where file_path like '%2-levels.png';
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.check((select count(*) = 2 and bool_and(shared = (kind = 'certificate')) from public.agent_documents), 'an agent can''t hide or delete the desk''s');
+update public.agent_documents set shared = true where file_path like '%2-levels.png';
+select pg_temp.expect_error($$update public.agent_documents set file_path = 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3/9.pdf' where file_path like '%2-levels.png'$$, 'Only the name');
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+select pg_temp.check((select count(*) = 2 from public.agent_documents), 'shared: Jamie sees it now');
+delete from storage.objects where name like '%1-eo.pdf';
+delete from public.agent_documents where file_path like '%1-eo.pdf';
+select pg_temp.check((select count(*) = 1 from public.agent_documents), 'Jamie deletes what he added');
+select pg_temp.as_user('f2f2f2f2-f2f2-f2f2-f2f2-f2f2f2f2f2f2');
+select pg_temp.check((select count(*) = 0 from public.agent_documents) and (select count(*) = 0 from storage.objects where bucket_id = 'agent-docs'), 'another agent sees none of it');
+reset role;
+select pg_temp.check((select count(*) = 4 from public.audit_log where action = 'Documents'), 'added, added, shared, deleted: all logged');
+select pg_temp.check((select public and file_size_limit = 26214400 from storage.buckets where id = 'agent-docs') is false, 'a private bucket');
+
+\echo == 14 new agent intake and My team's contracting
+insert into auth.users values ('f4f4f4f4-f4f4-f4f4-f4f4-f4f4f4f4f4f4', 'e'), ('f5f5f5f5-f5f5-f5f5-f5f5-f5f5f5f5f5f5', 'f');
+insert into public.recruit_invites (id, upline_id, created_by, intake_carriers, intake_note) values
+  ('a4a4a4a4-a4a4-a4a4-a4a4-a4a4a4a4a4a4', 'f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', 'f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', array['AMAM', 'AFLAC', 'Acme Life'], '  Coming from another IMO; needs a release. '),
+  ('a5a5a5a5-a5a5-a5a5-a5a5-a5a5a5a5a5a5', 'f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', 'f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', null, null);
+select pg_temp.expect_error($$insert into public.recruit_invites (upline_id, created_by, intake_note) values ('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', 'f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0', repeat('x', 501))$$, 'recruit_invites_intake_size');
+insert into public.profiles (id, display_name, role, hierarchy_tier, solar_system_id, manager_id)
+  values ('f4f4f4f4-f4f4-f4f4-f4f4-f4f4f4f4f4f4', 'Riley Moss', 'advisor', 'UA', :'fides', 'f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0'),
+         ('f5f5f5f5-f5f5-f5f5-f5f5-f5f5f5f5f5f5', 'Casey Lin', 'advisor', 'UA', :'fides', 'f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0');
+update public.recruit_invites set used_at = now(), used_by = 'f4f4f4f4-f4f4-f4f4-f4f4-f4f4f4f4f4f4' where id = 'a4a4a4a4-a4a4-a4a4-a4a4-a4a4a4a4a4a4';
+update public.recruit_invites set used_at = now(), used_by = 'f5f5f5f5-f5f5-f5f5-f5f5-f5f5f5f5f5f5' where id = 'a5a5a5a5-a5a5-a5a5-a5a5-a5a5a5a5a5a5';
+select pg_temp.check((select carrier_list = array['AFLAC', 'AMAM'] from public.profiles where id = 'f4f4f4f4-f4f4-f4f4-f4f4-f4f4f4f4f4f4'), 'Riley''s carriers: what Fran picked, in Fides'' order, Fides'' only');
+select pg_temp.check((select note = 'Coming from another IMO; needs a release.' and requested_by_name = 'Fran Lake' and seen_at is null from public.agent_intake where user_id = 'f4f4f4f4-f4f4-f4f4-f4f4-f4f4f4f4f4f4'), 'the intake, for the desk');
+select pg_temp.check(not exists (select 1 from public.agent_intake where user_id = 'f5f5f5f5-f5f5-f5f5-f5f5-f5f5f5f5f5f5'), 'no intake, nothing for the desk');
+set role authenticated;
+select pg_temp.as_user('f1f1f1f1-f1f1-f1f1-f1f1-f1f1f1f1f1f1');
+select pg_temp.check((select e -> 'intake' ->> 'by' = 'Fran Lake' and e -> 'intake' -> 'seen_at' = 'null'::jsonb
+  from jsonb_array_elements(public.pl_desk_board(:'fides')) e where e ->> 'name' = 'Riley Moss'), 'on the board: new from Fran');
+select pg_temp.check((select r -> 'intake' ->> 'seen_by' = 'Desi Park' from public.pl_desk_intake_seen('f4f4f4f4-f4f4-f4f4-f4f4-f4f4f4f4f4f4') r), 'Got it');
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+select pg_temp.expect_error($$select public.pl_desk_intake_seen('f4f4f4f4-f4f4-f4f4-f4f4-f4f4f4f4f4f4')$$, 'not_allowed');
+select pg_temp.check((select count(*) = 0 from public.agent_intake), 'agents don''t see intakes');
+select pg_temp.check(public.pl_team_contracting() = '[]'::jsonb, 'Jamie leads nobody: an empty team');
+select pg_temp.as_user('f0f0f0f0-f0f0-f0f0-f0f0-f0f0f0f0f0f0');
+select pg_temp.check((select string_agg(e ->> 'name', ', ' order by e ->> 'name') = 'Avery Stone, Casey Lin, Jamie Ortiz, Riley Moss'
+  from jsonb_array_elements(public.pl_team_contracting()) e), 'Fran''s team: agents only (no Desi, not herself)');
+select pg_temp.check((select bool_and(not (e ? 'note') and not (e ? 'corp_name') and not (e ? 'intake') and e ? 'requests' and e ? 'numbers')
+  from jsonb_array_elements(public.pl_team_contracting()) e), 'no team note, corporation or intake');
+reset role;
+update public.profiles set manager_id = 'f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3' where id = 'f4f4f4f4-f4f4-f4f4-f4f4-f4f4f4f4f4f4';
+set role authenticated;
+select pg_temp.as_user('f3f3f3f3-f3f3-f3f3-f3f3-f3f3f3f3f3f3');
+select pg_temp.check((select string_agg(e ->> 'name', ', ') = 'Riley Moss' and bool_and(e -> 'carriers' = '["AFLAC", "AMAM"]'::jsonb) from jsonb_array_elements(public.pl_team_contracting()) e), 'Jamie leads Riley: just Riley, with her carriers');

@@ -20,7 +20,7 @@ import { setTheme, theme } from '../lib/theme.js';
 import { askConfirm } from './confirm.jsx';
 import { ConnectionsSheet, presentsForTeam } from './connections.jsx';
 import { NotificationsSheet } from './notifications.jsx';
-import { carriersFor } from '../licensing.js';
+import { carriersFor, systemCarriersFor } from '../licensing.js';
 
 // True when the top bar's row is wider than the screen (only with very
 // large phone text): then the PaceLedger wordmark steps aside (the shield
@@ -186,9 +186,16 @@ export function InviteSomeone({ user, startOpen = false, onCancel }) {
   const [invite, setInvite] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  // New agent intake (a solar system with its own contracting: Fides): the
+  // carriers to request and a note, for the Contracting desk.
+  const offered = (user.tools && user.tools.guides && systemCarriersFor(null)) || [];
+  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [picked, setPicked] = useState([]);
+  const [intakeNote, setIntakeNote] = useState('');
+  const togglePick = c => setPicked(list => (list.includes(c) ? list.filter(x => x !== c) : offered.filter(x => x === c || list.includes(x))));
   async function make() {
     setBusy(true); setErr('');
-    const res = await createInvite({ uplineId: user.id, createdBy: user.id, inviteeName: name });
+    const res = await createInvite({ uplineId: user.id, createdBy: user.id, inviteeName: name, intakeCarriers: picked, intakeNote });
     setBusy(false);
     if (!res.ok) { setErr("Couldn't create the link. Try again."); return; }
     setInvite(res.invite);
@@ -205,7 +212,8 @@ export function InviteSomeone({ user, startOpen = false, onCancel }) {
         <>
           <p className="tr-empty" style={{ margin: 0 }}>Send this to {invite.invitee_name || 'them'}. It puts them directly under you.</p>
           <InviteShare key={invite.id} invite={invite} recruitName={invite.invitee_name} defaultEmail={email} />
-          <button type="button" className="tr-link-btn" style={{ marginTop: 6 }} onClick={() => { setInvite(null); setName(''); setEmail(''); }}>Invite someone else</button>
+          {picked.length || intakeNote.trim() ? <p className="tr-field-hint" style={{ margin: '6px 0 0' }}>When they sign up, the contracting team gets your note{picked.length ? ` and the ${picked.length === 1 ? 'carrier' : `${picked.length} carriers`} to request` : ''}.</p> : null}
+          <button type="button" className="tr-link-btn" style={{ marginTop: 6 }} onClick={() => { setInvite(null); setName(''); setEmail(''); setPicked([]); setIntakeNote(''); setIntakeOpen(false); }}>Invite someone else</button>
         </>
       ) : (
         <>
@@ -217,6 +225,25 @@ export function InviteSomeone({ user, startOpen = false, onCancel }) {
             <span>Their email (optional, to email them the link)</span>
             <input type="email" inputMode="email" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={email} onChange={e => setEmail(e.target.value)} placeholder="jordan@example.com" />
           </label>
+          {offered.length ? (
+            intakeOpen ? (
+              <fieldset className="tr-intake">
+                <legend>For the contracting team <small>(optional)</small></legend>
+                <span className="tr-field-hint">Carriers to request. Leave them all off to let the contracting team decide.</span>
+                <ul className="tr-intake-list">
+                  {offered.map(c => (
+                    <li key={c}><label className={picked.includes(c) ? 'tr-intake-on' : ''}><input type="checkbox" checked={picked.includes(c)} onChange={() => togglePick(c)} /><span>{c}</span></label></li>
+                  ))}
+                </ul>
+                <label className="tr-field" style={{ marginTop: 8 }}>
+                  <span>Anything they should know</span>
+                  <textarea rows={2} maxLength={500} value={intakeNote} onChange={e => setIntakeNote(e.target.value)} placeholder="Coming from another IMO and needs a release · Licensed in TX and FL · Direct to my group" />
+                </label>
+              </fieldset>
+            ) : (
+              <button type="button" className="tr-link-btn" onClick={() => setIntakeOpen(true)}>+ Carriers and a note for the contracting team</button>
+            )
+          ) : null}
           {err && <div className="tr-error">{err}</div>}
           <div className="tr-form-actions" style={{ marginTop: 8 }}>
             <button type="button" className="tr-btn tr-btn-ghost tr-btn-sm" onClick={() => { setOpen(false); if (onCancel) onCancel(); }}>Cancel</button>

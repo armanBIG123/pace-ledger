@@ -49,7 +49,10 @@ export async function fetchInviteForPerson({ appointmentIds = [], name = '', cre
 }
 
 // Creates a new link that puts the person directly under `uplineId`.
-export async function createInvite({ uplineId, createdBy, inviteeName, appointmentId }) {
+// intakeCarriers / intakeNote (Fides): what the contracting team should know
+// (20261227170000_intake_team_contracting.sql); it lands on the desk when
+// they sign up.
+export async function createInvite({ uplineId, createdBy, inviteeName, appointmentId, intakeCarriers = null, intakeNote = '' }) {
   // The database fills in the token, dates and status itself.
   const row = {
     upline_id: uplineId,
@@ -57,7 +60,13 @@ export async function createInvite({ uplineId, createdBy, inviteeName, appointme
     invitee_name: tidyName(inviteeName || '') || null,
     appointment_id: appointmentId || null,
   };
-  const { data, error } = await supabase.from('recruit_invites').insert(row).select().single();
+  const note = String(intakeNote || '').trim().slice(0, 500);
+  const intake = { ...(Array.isArray(intakeCarriers) && intakeCarriers.length ? { intake_carriers: intakeCarriers } : {}), ...(note ? { intake_note: note } : {}) };
+  let { data, error } = await supabase.from('recruit_invites').insert({ ...row, ...intake }).select().single();
+  // Before the database update: the link without the intake.
+  if (error && Object.keys(intake).length && (error.code === '42703' || error.code === 'PGRST204' || /intake_/.test(error.message || ''))) {
+    ({ data, error } = await supabase.from('recruit_invites').insert(row).select().single());
+  }
   if (error) { console.error(error); return { ok: false, error: error.message }; }
   return { ok: true, invite: data };
 }

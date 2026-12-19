@@ -7,7 +7,8 @@
 import { PageHead } from '../components/ui.jsx';
 import { AnnouncementToday } from '../components/announcements.jsx';
 import { LicensingBody } from './Milestones.jsx';
-import { contractingInApp } from '../licensing.js';
+import { carriersFor, contractingInApp } from '../licensing.js';
+import { AgentDocuments } from '../components/AgentDocuments.jsx';
 
 export function MyContractingBody({ user }) {
   return (
@@ -15,6 +16,13 @@ export function MyContractingBody({ user }) {
       <PageHead title="Contracting" sub={contractingInApp() ? 'Your licensing, producer agreement and contracting, in one place.' : 'Your licensing and contracting steps, in one place.'} />
       <AnnouncementToday user={user} />
       <LicensingBody user={user} />
+      {user.tools && user.tools.guides ? (
+        <section className="tr-card tr-my-docs" aria-labelledby="tr-my-docs-h">
+          <h2 className="tr-h3" id="tr-my-docs-h">Your documents</h2>
+          <p className="tr-note" style={{ marginTop: 0 }}>Add your E&O and AML certificates and your license here, and find anything the contracting team shares with you. Only you and the contracting team see them.</p>
+          <AgentDocuments userId={user.id} me={user.id} carriers={carriersFor(null) || []} />
+        </section>
+      ) : null}
     </div>
   );
 }

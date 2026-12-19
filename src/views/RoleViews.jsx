@@ -32,6 +32,7 @@ const ManageUsersView = lazyScreen(() => import('../screens/team/ManageTeam.jsx'
 const ClientFormsBody = lazyScreen(() => import('../screens/team/ClientForms.jsx'), 'ClientFormsBody');
 const ProfilesBody = lazyScreen(() => import('../screens/team/Profiles.jsx'), 'ProfilesBody');
 const MyContractingBody = lazyScreen(() => import('../screens/MyContracting.jsx'), 'MyContractingBody');
+const TeamContractingBody = lazyScreen(() => import('../screens/team/TeamContracting.jsx'), 'TeamContractingBody');
 const QuoterBody = lazyScreen(() => import('../screens/Quoter.jsx'), 'QuoterBody');
 const HomeBody = lazyScreen(() => import('../screens/Home.jsx'), 'HomeBody');
 const DeskBody = lazyScreen(() => import('../screens/ContractingDesk.jsx'), 'DeskBody');
@@ -230,6 +231,7 @@ function TeamScreens({ user, nav }) {
       {tab === 'teamsystems' && <TeamProspectingBody user={user} />}
       {tab === 'pace' && <TeamPaceBody user={user} initialView={intentFor('pace')} onIntentConsumed={clearIntent} />}
       {tab === 'production' && <TrackProductionBody user={user} />}
+      {tab === 'teamct' && <TeamContractingBody user={user} />}
       {tab === 'org' && <OrgChartBody user={user} onOpenPromotion={() => go('teampromo')} initialIntent={intentFor('org')} onIntentConsumed={clearIntent} />}
     </>
   );
@@ -241,7 +243,7 @@ function TeamScreens({ user, nav }) {
 // appointment windows and phone reminders with Clients or Calendar.
 function toolsLayout(user) {
   const tools = user.tools || {};
-  const mine = myWorkTabs(tools);
+  const mine = myWorkTabs(tools, user.role);
   const adminTabs = isGalaxyAdmin(user) ? ADMIN_TEAM_TABS : SUPER_MANAGER_TEAM_TABS;
   const all = isAdmin(user)
     ? adminTabs.filter(t => tools.team !== false || !TEAM_TABS.some(x => x.id === t.id))
@@ -252,7 +254,7 @@ function toolsLayout(user) {
   const team = tools.guides
     ? all.filter(t => !FIDES_HIDDEN_TEAM_TABS.includes(t.id)).map(t => FIDES_TEAM_LABELS[t.id] ? { ...t, ...FIDES_TEAM_LABELS[t.id] } : t)
       .sort((a, b) => (a.id === 'production' ? -1 : b.id === 'production' ? 1 : 0))
-    : all;
+    : all.filter(t => t.id !== 'teamct');
   const kinds = ['invite', ...(tools.clients !== false ? ['appointment', 'prospect', 'outcome', 'intake'] : []), ...(tools.today !== false ? ['challenge'] : [])];
   return { tools, mine, team, kinds, appts: tools.clients !== false || tools.calendar !== false };
 }
@@ -371,13 +373,15 @@ export function AdminView({ user }) {
 // No Today, Clients, Calendar, Growth or Team views, no search, and + New
 // only invites a recruit.
 export function LimitedView({ user }) {
-  const mine = myWorkTabs(user.tools || { today: false, clients: false, calendar: false, growth: false, team: false });
+  const mine = myWorkTabs(user.tools || { today: false, clients: false, calendar: false, growth: false, team: false }, user.role);
   const tabs = isAdmin(user) ? [...mine, ADMIN_TEAM_TABS.find(t => t.id === 'users')] : mine;
   const ids = new Set(tabs.map(t => t.id));
   usePush(user);
-  const nav = useViewNav(t => ids.has(t) || t === 'chat', 'home');
+  // Home first (the contracting team: the desk).
+  const first = tabs[0] ? tabs[0].id : 'home';
+  const nav = useViewNav(t => ids.has(t) || t === 'chat', first);
   const { tab, go } = nav;
-  useAndroidBackButton(tab, () => go('home'));
+  useAndroidBackButton(tab, () => go(first));
   const { openNew, newEl } = useNewMenu(user, go, { kinds: ['invite'] });
   const chatCounts = useChatUnread(user);
   return (
