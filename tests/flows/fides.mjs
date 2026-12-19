@@ -310,7 +310,7 @@ try {
   await page.locator('.tr-lic-carrier-requested').waitFor({ timeout: 5000 });
   const chips = (await page.locator('.tr-lic-carrier').allInnerTexts()).map(s => s.replace(/\s+/g, ' ').trim());
   ok(chips[0].startsWith('AFLAC') && /Corebridge · requested/.test(chips[1]) && /CICA · declined/.test(chips[4]) && chips[2] === 'Royal Neighbors of America', 'chips: AFLAC on file, Corebridge requested, CICA declined: ' + chips.join(', '));
-  ok(await page.locator('.tr-lic-carrier-declined').getAttribute('title') === 'Prior decline in 2024', "the contracting team's note on the declined carrier");
+  ok(/CICA · declined\s+Prior decline in 2024/.test(await page.locator('.tr-lic-note').first().innerText()), "the contracting team's note on the declined carrier, written out");
   ok(await page.locator('.tr-lic-carrier-on').count() === 1, 'one on file');
   await shot(page, `${SHOTS}/02-agent-carriers.png`);
   // /desk isn't theirs

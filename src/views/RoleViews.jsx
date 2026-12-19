@@ -373,13 +373,15 @@ export function AdminView({ user }) {
 // No Today, Clients, Calendar, Growth or Team views, no search, and + New
 // only invites a recruit.
 export function LimitedView({ user }) {
-  const mine = myWorkTabs(user.tools || { today: false, clients: false, calendar: false, growth: false, team: false });
+  const mine = myWorkTabs(user.tools || { today: false, clients: false, calendar: false, growth: false, team: false }, user.role);
   const tabs = isAdmin(user) ? [...mine, ADMIN_TEAM_TABS.find(t => t.id === 'users')] : mine;
   const ids = new Set(tabs.map(t => t.id));
   usePush(user);
-  const nav = useViewNav(t => ids.has(t) || t === 'chat', 'home');
+  // Home first (the contracting team: the desk).
+  const first = tabs[0] ? tabs[0].id : 'home';
+  const nav = useViewNav(t => ids.has(t) || t === 'chat', first);
   const { tab, go } = nav;
-  useAndroidBackButton(tab, () => go('home'));
+  useAndroidBackButton(tab, () => go(first));
   const { openNew, newEl } = useNewMenu(user, go, { kinds: ['invite'] });
   const chatCounts = useChatUnread(user);
   return (
