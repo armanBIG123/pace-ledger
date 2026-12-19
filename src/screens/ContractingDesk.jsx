@@ -12,16 +12,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check, Clock, Download, ExternalLink, Eye, EyeOff, Lock, Mail, MessageSquare, Pencil, Phone, Plus, RefreshCw, Search, Send, SlidersHorizontal, Trash2, Upload, X } from 'lucide-react';
 import { Modal, PageHead } from '../components/ui.jsx';
+import { AgentDocuments } from '../components/AgentDocuments.jsx';
 import { isGalaxyAdmin } from '../lib/roles.js';
 import { amlStatus, licensingStatus, pickCarriers } from '../licensing.js';
 import { fmtPhone } from '../lib/phone.js';
 import { downloadCSV } from '../lib/format.js';
-import { fetchDeskBoard, fetchDeskRules, fetchNotSignedIn, formatEin, importDeskAgents, maskEin, saveLevelChange, sendSignInLink, setAgentCarriers, setDeskCarrier, setDeskLicensing, setDeskRule, setDeskTerms, updateDeskAgent } from '../data/desk.js';
+import { deskIntakeSeen, fetchDeskBoard, fetchDeskRules, fetchNotSignedIn, formatEin, importDeskAgents, maskEin, saveLevelChange, sendSignInLink, setAgentCarriers, setDeskCarrier, setDeskLicensing, setDeskRule, setDeskTerms, updateDeskAgent } from '../data/desk.js';
 import { parseCsv } from '../lib/leads.js';
 import { rowsToDeskAgents } from '../lib/deskImport.js';
 import { DEFAULT_MONTHS, LEVEL_STATUS, OPEN_LEVEL_STATUSES, levelChangeEligibility } from '../lib/levelChange.js';
 
-const STATUS = {
+export const STATUS = {
   appointed: { label: 'Appointed', short: '✓' },
   requested: { label: 'Requested', short: 'R' },
   pending: { label: 'Pending', short: 'P' },
@@ -36,7 +37,7 @@ const daysSince = at => (at ? Math.floor((Date.now() - new Date(at).getTime()) /
 
 // One agent, worked out: their licensing, each carrier's status, where they stand.
 // Only the carriers the desk picked for them (all, unless it picked some).
-function shape(row, system, rules = {}) {
+export function shape(row, system, rules = {}) {
   const carriers = pickCarriers((system && system.writing_carriers) || [], row.carriers);
   const changes = row.level_changes || [];
   const numbers = row.numbers || {};
@@ -71,6 +72,7 @@ function shape(row, system, rules = {}) {
 
 const FILTERS = [
   { id: 'all', label: 'Everyone', test: () => true },
+  { id: 'new', label: 'New from a leader', test: a => !!(a.intake && !a.intake.seen_at) },
   { id: 'desk', label: 'Needs the desk', test: a => a.stage === 'desk' || (a.stage === 'waiting' && a.untouched > 0) },
   { id: 'waiting', label: 'Waiting on carriers', test: a => a.requested + a.pending > 0 },
   { id: 'ready', label: 'Ready to submit', test: a => a.stage === 'ready' },
@@ -83,7 +85,7 @@ const FILTERS = [
 const AML_WORDS = { none: 'No AML on file', due: 'AML due soon', expired: 'AML out of date' };
 const yearDay = d => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 const longDay = yearDay;
-const STAGE_WORDS = { unlicensed: 'Getting licensed', ready: 'Ready to submit', desk: 'Needs the desk', waiting: 'Waiting on carriers', complete: 'Fully appointed' };
+export const STAGE_WORDS = { unlicensed: 'Getting licensed', ready: 'Ready to submit', desk: 'Needs the desk', waiting: 'Waiting on carriers', complete: 'Fully appointed' };
 
 export function DeskBody({ user }) {
   const galaxy = isGalaxyAdmin(user);
@@ -170,8 +172,8 @@ export function DeskBody({ user }) {
       {error ? <p className="tr-error" role="alert">{error}</p> : rows === null ? <p className="tr-empty">Loading…</p> : (
         <>
           <div className="tr-desk-tiles">
-            {[['all', 'Agents'], ['desk', 'Need the desk'], ['waiting', 'Waiting on carriers'], ['ready', 'Ready to submit'], ['unlicensed', 'Getting licensed'], ['stalled', 'Stalled 7+ days']].map(([id, label]) => (
-              <button key={id} type="button" className={`tr-desk-tile ${filter === id ? 'tr-desk-tile-on' : ''} ${id === 'stalled' && counts.stalled ? 'tr-desk-tile-warn' : ''}`} onClick={() => setFilter(id)} aria-pressed={filter === id}>
+            {[['all', 'Agents'], ...(counts.new ? [['new', 'New from leaders']] : []), ['desk', 'Need the desk'], ['waiting', 'Waiting on carriers'], ['ready', 'Ready to submit'], ['unlicensed', 'Getting licensed'], ['stalled', 'Stalled 7+ days']].map(([id, label]) => (
+              <button key={id} type="button" className={`tr-desk-tile ${filter === id ? 'tr-desk-tile-on' : ''} ${(id === 'stalled' && counts.stalled) || id === 'new' ? 'tr-desk-tile-warn' : ''}`} onClick={() => setFilter(id)} aria-pressed={filter === id}>
                 <strong>{counts[id]}</strong><span>{label}</span>
               </button>
             ))}
@@ -188,7 +190,7 @@ export function DeskBody({ user }) {
                 <li key={a.id}>
                   <button type="button" className="tr-desk-row" onClick={() => setOpenId(a.id)} aria-label={`${a.name}: ${STAGE_WORDS[a.stage]}, ${a.appointed} of ${a.total} carriers`}>
                     <span className="tr-desk-who">
-                      <strong>{a.name}</strong>
+                      <strong>{a.name}{a.intake && !a.intake.seen_at ? <em className="tr-desk-new">New</em> : null}</strong>
                       <small>{a.corp_name ? `${a.corp_name} · ` : ''}{a.manager ? `Under ${a.manager}` : 'No upline'} · {notIn[a.id] ? <em className="tr-desk-notin">hasn't signed in</em> : `joined ${day(a.joined)}`}{a.stalled ? ' · ' : ''}{a.stalled ? <em>quiet {daysSince(a.touched)} days</em> : null}{a.amlFlag ? ' · ' : ''}{a.amlFlag ? <em className="tr-desk-aml-flag">{AML_WORDS[a.aml.state]}</em> : null}{a.openChanges ? ' · ' : ''}{a.openChanges ? <em className="tr-desk-level-flag">{a.openChanges === 1 ? '1 level change open' : `${a.openChanges} level changes open`}</em> : null}</small>
                     </span>
                     <span className={`tr-desk-stage tr-desk-stage-${a.stage}`}>{STAGE_WORDS[a.stage]}<small>{a.status.doneCount} of {a.status.total} steps</small></span>
@@ -209,7 +211,7 @@ export function DeskBody({ user }) {
           </p>
         </>
       )}
-      {open ? <AgentPanel agent={open} system={system} under={under(open.id)} notSignedIn={!!notIn[open.id]} onClose={() => setOpenId(null)} onSaved={replace} onTeamChanged={refresh} /> : null}
+      {open ? <AgentPanel agent={open} me={user.id} system={system} under={under(open.id)} notSignedIn={!!notIn[open.id]} onClose={() => setOpenId(null)} onSaved={replace} onTeamChanged={refresh} /> : null}
       {importing && system ? <ImportPanel system={system} onClose={() => setImporting(false)} onDone={() => { setImporting(false); load(); }} /> : null}
       {rulesOpen && system ? <RulesPanel system={system} rules={rules} onSaved={setRules} onClose={() => setRulesOpen(false)} /> : null}
     </div>
@@ -218,7 +220,7 @@ export function DeskBody({ user }) {
 
 // One agent: contact, licensing, NPN, profile submitted, the team's note,
 // and each carrier.
-function AgentPanel({ agent: a, system, under = 0, notSignedIn, onClose, onSaved, onTeamChanged }) {
+function AgentPanel({ agent: a, me, system, under = 0, notSignedIn, onClose, onSaved, onTeamChanged }) {
   const [npn, setNpn] = useState(a.npn || '');
   const [corp, setCorp] = useState(a.corp_name || '');
   const [note, setNote] = useState(a.note || '');
@@ -253,6 +255,7 @@ function AgentPanel({ agent: a, system, under = 0, notSignedIn, onClose, onSaved
       </div>
       {notSignedIn ? <SignInNudge email={a.email} /> : null}
 
+      <IntakeNote agent={a} onSaved={onSaved} />
       <h4 className="tr-h4">Licensing</h4>
       <ol className="tr-desk-steps">
         {a.status.steps.map(s => <li key={s.key} className={a.status.done[s.key] ? 'tr-desk-step-done' : ''}>{a.status.done[s.key] ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : <span aria-hidden="true" />}{s.leader || s.title}</li>)}
@@ -305,7 +308,34 @@ function AgentPanel({ agent: a, system, under = 0, notSignedIn, onClose, onSaved
       <ul className="tr-desk-carrier-list">
         {a.cells.map(c => <CarrierRow key={c.carrier} agentId={a.id} cell={c} onSaved={onSaved} />)}
       </ul>
+      <h4 className="tr-h4">Documents</h4>
+      <p className="tr-desk-carrier-help">Contracts, welcome kits, screenshots, certificates. <span><Lock size={12} aria-hidden="true" /> Office only unless you share one with the agent.</span></p>
+      <AgentDocuments key={`docs-${a.id}`} userId={a.id} me={me} desk carriers={(system && system.writing_carriers) || []} agentName={a.name} />
     </Modal>
+  );
+}
+
+// What the leader asked for when they invited this agent (new agent intake).
+function IntakeNote({ agent: a, onSaved }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const i = a.intake;
+  if (!i) return null;
+  async function seen() {
+    setBusy(true); setErr('');
+    const res = await deskIntakeSeen(a.id);
+    setBusy(false);
+    if (!res.ok) { setErr(res.error); return; }
+    onSaved(res.row);
+  }
+  return (
+    <div className={`tr-desk-intake ${i.seen_at ? '' : 'tr-desk-intake-new'}`}>
+      <p className="tr-desk-intake-head"><strong>{i.seen_at ? 'From' : 'New from'} {i.by || 'their leader'}</strong> <small>{day(i.at)}{i.seen_at ? ` · seen by ${i.seen_by || 'the desk'} ${day(i.seen_at)}` : ''}</small></p>
+      {Array.isArray(i.carriers) && i.carriers.length ? <p>Carriers to request: {i.carriers.join(', ')}</p> : null}
+      {i.note ? <p className="tr-desk-intake-note">{i.note}</p> : null}
+      {!i.seen_at ? <button type="button" className="tr-btn tr-btn-brass tr-btn-sm" onClick={seen} disabled={busy}><Check size={14} aria-hidden="true" /> {busy ? 'Saving…' : 'Got it'}</button> : null}
+      {err ? <p className="tr-error" role="alert">{err}</p> : null}
+    </div>
   );
 }
 

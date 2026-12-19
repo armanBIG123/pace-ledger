@@ -7,6 +7,9 @@
 //                not the Profiles tab, and can't make Super Managers or
 //                super admins.
 // manager, advisor  As always, inside their own solar system.
+// contracting    The contracting team (where a solar system does its own
+//                contracting): the Contracting desk, never counted as an
+//                agent (20261225170000_contracting_role.sql).
 
 // Super-admin powers (in their own solar system, for a Super Manager).
 export function isAdmin(user) {
@@ -18,6 +21,10 @@ export function isGalaxyAdmin(user) {
 }
 export function isSuperManager(user) {
   return !!user && user.role === 'super_manager';
+}
+// The contracting team's role.
+export function isContracting(user) {
+  return !!user && user.role === 'contracting';
 }
 
 // Tools, each turned on or off per person and per solar system in Manage
@@ -66,7 +73,9 @@ export function toolOn(person, system, key) {
   if (!toolOffered(key, system)) return false;
   const own = bool(person.tools && typeof person.tools === 'object' ? person.tools[key] : undefined);
   if (own !== undefined) return own;
-  if (key === 'desk') return person.role === 'super_manager';
+  if (key === 'desk') return person.role === 'super_manager' || person.role === 'contracting';
+  // The contracting team: no activity tools unless a super admin turns one on.
+  if (person.role === 'contracting' && key !== 'quoter') return false;
   if (key !== 'quoter' && bool(person.activity_tools) !== undefined) return person.activity_tools;
   return systemToolOn(system, key);
 }
@@ -86,7 +95,7 @@ export function hasTool(user, key) {
 }
 export const hasActivityTools = user => ACTIVITY_TOOLS.some(k => hasTool(user, k));
 
-const LABELS = { super_admin: 'Admin', super_manager: 'Super Manager', manager: 'Manager', advisor: 'Advisor' };
+const LABELS = { super_admin: 'Admin', super_manager: 'Super Manager', manager: 'Manager', advisor: 'Advisor', contracting: 'Contracting' };
 export function roleLabel(role) {
   return LABELS[role] || role || '';
 }

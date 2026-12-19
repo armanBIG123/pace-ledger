@@ -83,6 +83,23 @@ export async function saveLevelChange(userId, carrier, change) {
   const { data, error } = await supabase.rpc('pl_desk_level_change', { p_user: userId, p_carrier: carrier, p_change: change });
   return error ? fail(error) : { ok: true, row: data };
 }
+// The desk marks a new agent's intake (what their leader asked for) seen.
+export async function deskIntakeSeen(userId) {
+  const { data, error } = await supabase.rpc('pl_desk_intake_seen', { p_user: userId });
+  if (error) return fail(error);
+  return { ok: true, row: data };
+}
+// My team's contracting (20261227170000_intake_team_contracting.sql):
+// everyone under the signed-in leader (a Super Manager: their whole solar
+// system), carrier by carrier. null before the database update.
+export async function fetchTeamContracting() {
+  const { data, error } = await supabase.rpc('pl_team_contracting');
+  if (error) {
+    if (/pl_team_contracting|function/i.test(error.message || '')) return { ok: true, rows: null };
+    return fail(error);
+  }
+  return { ok: true, rows: data || [] };
+}
 // Which of their solar system's carriers an agent has
 // (20261224170000_agent_carriers.sql): a list, or null for all of them.
 // Only those show on the desk and on their Contracting tab. downline: the

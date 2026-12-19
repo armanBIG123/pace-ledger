@@ -21,7 +21,7 @@ import { useSystemTabs } from '../../lib/systemScope.js';
 import { SystemTabs } from '../../components/systemTabs.jsx';
 import { NoMatches, PeopleToolbar, SortHeader, usePeopleRows, useSort } from '../../components/peopleList.jsx';
 
-const ROLE_RANK = { super_admin: 0, super_manager: 1, manager: 2, advisor: 3 };
+const ROLE_RANK = { super_admin: 0, super_manager: 1, manager: 2, advisor: 3, contracting: 4 };
 const tierRank = key => { const i = HIERARCHY_TIERS.findIndex(t => t.key === key); return i < 0 ? -1 : i; };
 import { askConfirm } from '../../components/confirm.jsx';
 
@@ -83,7 +83,8 @@ export function ManageUsersView({ user = null, currentUserId, currentUserName })
   function uplineChoices(u) {
     const below = new Set(computeDownline(u.id, users).map(p => p.id));
     // Only people in the same solar system.
-    const ok = users.filter(p => !below.has(p.id) && (!u.solar_system_id || p.solar_system_id === u.solar_system_id));
+    // (Not the contracting team: nobody reports to them.)
+    const ok = users.filter(p => !below.has(p.id) && p.role !== 'contracting' && (!u.solar_system_id || p.solar_system_id === u.solar_system_id));
     const label = p => `${p.display_name}${p.role === 'super_admin' || p.role === 'super_manager' ? ` (${roleLabel(p.role)})` : ''}`;
     const leaders = ok.filter(p => p.role !== 'advisor');
     const advisors = ok.filter(p => p.role === 'advisor');
@@ -141,6 +142,9 @@ export function ManageUsersView({ user = null, currentUserId, currentUserName })
 
   function roleOptionsFor(u) {
     const opts = [['advisor', 'Advisor'], ['manager', 'Manager']];
+    // The contracting team: only where the solar system does its own contracting.
+    const sys = systemOf(u);
+    if (u.role === 'contracting' || (sys ? sys.contracting === false : !!(user && user.tools && user.tools.guides))) opts.push(['contracting', 'Contracting']);
     if ((galaxy && systems.length > 0) || u.role === 'super_manager') opts.push(['super_manager', 'Super Manager']);
     if (galaxy || u.role === 'super_admin') opts.push(['super_admin', 'Super Admin']);
     return opts;
@@ -171,7 +175,7 @@ export function ManageUsersView({ user = null, currentUserId, currentUserName })
   // What this viewer may change for a row. Super Managers: not their own
   // role, level or upline, and not another Super Manager's role.
   const canEditRow = u => galaxy || u.id !== currentUserId;
-  const canEditRole = u => galaxy || (u.id !== currentUserId && (u.role === 'advisor' || u.role === 'manager'));
+  const canEditRole = u => galaxy || (u.id !== currentUserId && (u.role === 'advisor' || u.role === 'manager' || u.role === 'contracting'));
 
   async function handleDelete(id, name) {
     const target = users.find(u => u.id === id);

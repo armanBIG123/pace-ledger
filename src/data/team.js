@@ -125,6 +125,7 @@ export async function hasDirectReports(userId) {
 
 // Sees other people's work: managers, admins, and advisors with a downline.
 export function seesTeam(user) {
+  if (user.role === 'contracting') return !!user.isLeader;
   return user.role !== 'advisor' || !!user.isLeader;
 }
 

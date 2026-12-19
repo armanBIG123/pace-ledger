@@ -216,19 +216,31 @@ function CarrierChecklist({ carriers, userId }) {
   const [requests, setRequests] = useState({});
   useEffect(() => { if (userId) fetchMyCarrierRequests(userId).then(setRequests); }, [userId]);
   const got = carriers.filter(c => c.number).length;
+  // The contracting team's notes, written out (not hidden behind a hover).
+  const noted = carriers.filter(c => !c.number && requests[c.carrier] && requests[c.carrier].note);
   return (
     <span className="tr-lic-carriers">
       <span>{got === 0 ? 'One from each carrier. Add each one below as it arrives.'
         : got === carriers.length ? 'All on file.' : `${got} of ${carriers.length} on file. Add the rest below as they arrive.`}</span>
       <span className="tr-lic-carrier-list">
         {carriers.map(c => (
-          <span key={c.carrier} className={`tr-lic-carrier ${c.number ? 'tr-lic-carrier-on' : ''} ${!c.number && requests[c.carrier] ? `tr-lic-carrier-${requests[c.carrier].status}` : ''}`}
-            title={!c.number && requests[c.carrier] && requests[c.carrier].note ? requests[c.carrier].note : undefined}>
+          <span key={c.carrier} className={`tr-lic-carrier ${c.number ? 'tr-lic-carrier-on' : ''} ${!c.number && requests[c.carrier] ? `tr-lic-carrier-${requests[c.carrier].status}` : ''}`}>
             {c.number ? <Check size={12} strokeWidth={3} aria-hidden="true" /> : null}{c.carrier}{c.number ? <span className="tr-sr-only"> (on file)</span> : null}
             {!c.number && requests[c.carrier] ? <small> · {DESK_WORDS[requests[c.carrier].status]}</small> : null}
           </span>
         ))}
       </span>
+      {noted.length ? (
+        <span className="tr-lic-notes" role="list" aria-label="Notes from the contracting team">
+          <span className="tr-lic-notes-title">From the contracting team</span>
+          {noted.map(c => (
+            <span key={c.carrier} role="listitem" className={`tr-lic-note tr-lic-note-${requests[c.carrier].status}`}>
+              <strong>{c.carrier} · {DESK_WORDS[requests[c.carrier].status]}</strong>
+              <span>{requests[c.carrier].note}</span>
+            </span>
+          ))}
+        </span>
+      ) : null}
     </span>
   );
 }

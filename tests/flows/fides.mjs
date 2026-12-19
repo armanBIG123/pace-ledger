@@ -52,7 +52,7 @@ const base = () => ({
     { user_id: PAT.id, carrier: 'Corebridge', status: 'requested', note: null, updated_at: daysAgo(3) },
     { user_id: PAT.id, carrier: 'CICA', status: 'declined', note: 'Prior decline in 2024', updated_at: daysAgo(4) },
   ],
-  desk_notes: [], agent_business: [], carrier_terms: [],
+  desk_notes: [], agent_business: [], carrier_terms: [], agent_documents: [], agent_intake: [],
   org_directory: [], audit_log: [], documents: [], important_links: [], person_flags: [], entity_profiles: [], entity_checks: [], quoter_data: [],
   announcements: [{ id: 'an-1', title: 'Welcome to Fides', body: 'Your contracting team is here to help.', created_at: '2026-12-10T15:00:00Z', created_by: DANA.id, created_by_name: 'Dana Whitfield',
     starts_at: '2026-12-10T15:00:00Z', ends_at: '2099-01-01T00:00:00Z', ended_at: null, must_confirm: false }],
@@ -67,7 +67,7 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     if (!m || !s || s.contracting !== false) return false;
     if (m.role === 'super_admin') return true;
     const t = m.tools || {};
-    return m.solar_system_id === sys && (t.desk === true || (t.desk === undefined && m.role === 'super_manager'));
+    return m.solar_system_id === sys && (t.desk === true || (t.desk === undefined && (m.role === 'super_manager' || m.role === 'contracting')));
   };
   // SureLC links (20261219170000_surelc_links_aml.sql): their own, or the nearest upline's.
   const sl = id => (PL.db.surelc_links || []).find(r => r.user_id === id);
@@ -86,7 +86,9 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     const dn = (PL.db.desk_notes || []).find(r => r.user_id === id);
     const c = (PL.db.person_contacts || []).find(r => r.user_id === id);
     const ab = (PL.db.agent_business || []).find(r => r.user_id === id) || {};
+    const ik = (PL.db.agent_intake || []).find(x => x.user_id === p.id);
     return { id: p.id, name: p.display_name, email: p.email, role: p.role, joined: p.created_at, manager: m ? m.display_name : null, manager_id: p.manager_id || null,
+      intake: ik ? { carriers: ik.carriers || null, note: ik.note || null, by: ik.requested_by_name || null, at: ik.created_at, seen_at: ik.seen_at || null, seen_by: ik.seen_by_name || null } : null,
       carriers: p.carrier_list || null, phone: c ? c.phone : null, npn: p.npn || null,
       corp_name: ab.corp_name || null, ein: ab.ein || null,
       surelc_link: (sl(id) || {}).url || null, surelc: linkFor(id),
@@ -206,9 +208,28 @@ const SETUP = `window.__PL_SETUP = function (PL) {
     PL.carrierCalls = (PL.carrierCalls || []).concat([a]);
     return Object.assign(row(p.id), { also_set: n });
   };
+  // New agent intake and My team's contracting (20261227170000_intake_team_contracting.sql).
+  PL.rpc.pl_desk_intake_seen = a => {
+    const p = PL.db.profiles.find(x => x.id === a.p_user);
+    if (!p || !deskOk(p.solar_system_id)) throw new Error('not_allowed');
+    const i = (PL.db.agent_intake || []).find(x => x.user_id === p.id);
+    if (i && !i.seen_at) { i.seen_at = new Date().toISOString(); i.seen_by_name = me().display_name; }
+    return row(p.id);
+  };
+  PL.rpc.pl_team_contracting = () => {
+    const m = me();
+    const below = new Set();
+    const stack = [m.id];
+    while (stack.length) { const id = stack.pop(); PL.db.profiles.filter(p => p.manager_id === id).forEach(p => { if (!below.has(p.id)) { below.add(p.id); stack.push(p.id); } }); }
+    return PL.db.profiles.filter(p => p.id !== m.id && p.role !== 'super_admin' && p.role !== 'contracting'
+        && (below.has(p.id) || (m.role === 'super_manager' && p.solar_system_id === m.solar_system_id)))
+      .sort((x, y) => x.display_name.toLowerCase() < y.display_name.toLowerCase() ? -1 : 1)
+      .map(p => { const r = row(p.id); return { id: r.id, name: r.name, role: r.role, joined: r.joined, manager: r.manager, manager_id: r.manager_id, npn: r.npn,
+        solar_system_id: p.solar_system_id, carriers: r.carriers, numbers: r.numbers, progress: r.progress, requests: r.requests, terms: {} }; });
+  };
   PL.rpc.pl_desk_board = a => {
     if (!deskOk(a.p_system)) throw new Error('not_allowed');
-    return PL.db.profiles.filter(p => p.solar_system_id === a.p_system && p.role !== 'super_admin')
+    return PL.db.profiles.filter(p => p.solar_system_id === a.p_system && p.role !== 'super_admin' && p.role !== 'contracting')
       .sort((x, y) => x.display_name.toLowerCase() < y.display_name.toLowerCase() ? -1 : 1).map(p => row(p.id));
   };
   PL.rpc.pl_desk_carrier = a => {
@@ -740,6 +761,82 @@ try {
   await shot(page, `${SHOTS}/08b-desk-import.png`, { fullPage: true });
   ok(errorsOk(page), 'no errors');
   await page.close();
+
+  // ---- 8c. The Contracting role, new agent intake and documents on the desk ----
+  {
+    const db = base();
+    const casey = db.profiles.find(p => p.id === CASEY.id);
+    casey.role = 'contracting'; casey.tools = {};
+    db.agent_intake.push({ user_id: RILEY.id, carriers: ['AFLAC', 'Mountain Life'], note: 'Coming from another IMO; needs a release.', requested_by_name: 'Dana Whitfield', created_at: daysAgo(1), seen_at: null });
+    db.agent_documents.push({ id: 'doc-1', user_id: PAT.id, file_path: PAT.id + '/a-levels.png', file_name: 'NewBridge levels.png', kind: 'screenshot', carrier: 'AMAM', shared: false,
+      content_type: 'image/png', size_bytes: 52000, uploaded_by: CASEY.id, uploaded_by_name: 'Casey Bell', created_at: daysAgo(1) });
+    page = await open(CASEY, { db });
+    await page.locator('.tr-desk-row').first().waitFor({ timeout: 15000 });
+    const tabs = (await page.locator('header').innerText()).replace(/\s+/g, ' ');
+    ok(/Contracting desk/.test(tabs) && !/\bHome\b/.test(tabs), 'Contracting role: lands on the desk, no Home or own Contracting: ' + tabs);
+    ok(await page.locator('.tr-desk-row', { hasText: 'Casey Bell' }).count() === 0 && await page.locator('.tr-desk-row').count() === 4, 'and isn’t on the board');
+    ok(await page.locator('.tr-desk-tile', { hasText: 'New from leaders' }).locator('strong').innerText() === '1', 'a tile for new agents from leaders');
+    await page.locator('.tr-desk-row', { hasText: 'Riley Park' }).click();
+    const card = page.locator('.tr-desk-agent');
+    await card.locator('.tr-desk-intake').waitFor();
+    ok(/New from Dana Whitfield/.test(await card.locator('.tr-desk-intake').innerText()) && /needs a release/.test(await card.locator('.tr-desk-intake').innerText()) && /AFLAC, Mountain Life/.test(await card.locator('.tr-desk-intake').innerText()), 'Riley’s card: what Dana asked for');
+    await card.getByRole('button', { name: 'Got it' }).click();
+    await card.locator('.tr-desk-intake', { hasText: 'seen by Casey Bell' }).waitFor();
+    ok(await page.evaluate(() => !!window.__PL.db.agent_intake[0].seen_at), 'Got it: seen');
+    await page.getByRole('button', { name: 'Close' }).click();
+    // Documents on Pat's card
+    await page.locator('.tr-desk-row', { hasText: 'Pat Quinn' }).click();
+    await card.locator('.tr-docs-row').first().waitFor();
+    ok(/NewBridge levels\.png/.test(await card.locator('.tr-docs-list').innerText()) && /Office only/.test(await card.locator('.tr-docs-pill').innerText()), 'Pat’s documents: the levels screenshot, office only');
+    await card.locator('.tr-docs-pill').click();
+    await card.locator('.tr-docs-pill', { hasText: 'Agent can see it' }).waitFor();
+    ok(await page.evaluate(() => window.__PL.db.agent_documents[0].shared === true), 'shared with Pat');
+    await card.locator('.tr-docs-file input[type=file]').setInputFiles({ name: 'Athene contract.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 test') });
+    await card.getByRole('button', { name: 'Add document' }).click();
+    await card.locator('.tr-docs-row', { hasText: 'Athene contract.pdf' }).waitFor();
+    const added = await page.evaluate(() => window.__PL.db.agent_documents.find(d => d.file_name === 'Athene contract.pdf'));
+    ok(added && added.shared === false && added.kind === 'contract' && added.file_path.startsWith(added.user_id + '/') && await page.evaluate(p => !!window.__PL.storage['agent-docs/' + p], added.file_path), 'added: office only, a contract, the file in Pat’s folder');
+    ok(/Added\. Office only\./.test(await card.locator('.tr-desk-saved').last().innerText()), 'says so');
+    await shot(page, `${SHOTS}/08c-desk-documents.png`);
+    ok(errorsOk(page), 'no errors');
+    await page.close();
+
+    // Pat: What's next on Home, the note written out, and his documents
+    const db2 = base();
+    db2.agent_documents.push({ id: 'doc-2', user_id: PAT.id, file_path: PAT.id + '/b-welcome.pdf', file_name: 'Athene welcome kit.pdf', kind: 'welcome', carrier: null, shared: true,
+      content_type: 'application/pdf', size_bytes: 120000, uploaded_by: CASEY.id, uploaded_by_name: 'Casey Bell', created_at: daysAgo(1) });
+    page = await open(PAT, { db: db2 });
+    await page.locator('.tr-home-next').waitFor({ timeout: 15000 });
+    const next = (await page.locator('.tr-home-next').innerText()).replace(/\s+/g, ' ');
+    ok(/CICA: a note from the contracting team/.test(next) && /Prior decline in 2024/.test(next) && /New from the contracting team: Athene welcome kit\.pdf/.test(next), "What's next: the CICA note first, then the new document: " + next);
+    await shot(page, `${SHOTS}/08c-home-whats-next.png`);
+    await page.locator('.tr-home-next').getByRole('button', { name: 'See your carriers' }).click();
+    await page.locator('.tr-lic-note').first().waitFor({ timeout: 15000 });
+    ok(/CICA · declined/.test(await page.locator('.tr-lic-note').first().innerText()) && /Prior decline in 2024/.test(await page.locator('.tr-lic-note').first().innerText()), 'Contracting: the note under the carriers, not behind a hover');
+    await page.locator('.tr-my-docs .tr-docs-row').first().waitFor();
+    ok(/Athene welcome kit\.pdf/.test(await page.locator('.tr-my-docs').innerText()) && /From contracting/.test(await page.locator('.tr-my-docs').innerText()), 'his documents: what contracting shared');
+    await page.locator('.tr-my-docs input[type=file]').setInputFiles({ name: 'EO certificate.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 eo') });
+    await page.locator('.tr-my-docs').getByRole('button', { name: 'Add document' }).click();
+    await page.locator('.tr-my-docs .tr-docs-row', { hasText: 'EO certificate.pdf' }).waitFor();
+    ok(await page.evaluate(() => (window.__PL.db.agent_documents.find(d => d.file_name === 'EO certificate.pdf') || {}).kind === 'certificate'), 'Pat adds his E&O certificate');
+    await shot(page, `${SHOTS}/08c-agent-documents.png`);
+    ok(errorsOk(page), 'no errors');
+    await page.close();
+
+    // Dana: Team → Contracting
+    page = await open(DANA);
+    await page.goto(url + '/team/contracting');
+    await page.locator('.tr-team-ct .tr-desk-row').first().waitFor({ timeout: 15000 });
+    const names = await page.locator('.tr-team-ct .tr-desk-who strong').allInnerTexts();
+    ok(names.join('|') === 'Casey Bell|Pat Quinn|Riley Park|Sam Ortiz', 'Dana’s team, agents only: ' + names.join(', '));
+    await page.locator('.tr-team-ct .tr-desk-row', { hasText: 'Pat Quinn' }).click();
+    const det = (await page.locator('.tr-team-ct-carriers').innerText()).replace(/\s+/g, ' ');
+    ok(/AFLAC Appointed · #AF-1001/.test(det) && /CICA Declined/.test(det) && /Prior decline in 2024/.test(det), 'Pat carrier by carrier: ' + det);
+    ok(!/%|Level|Office/.test(det), 'never the %, level or office status');
+    await shot(page, `${SHOTS}/08c-team-contracting.png`);
+    ok(errorsOk(page), 'no errors');
+    await page.close();
+  }
 
   // ---- 9. Big Insurance Network's agent: no desk ----
   page = await open(JORDAN);
